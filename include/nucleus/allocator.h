@@ -49,6 +49,7 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Allocate storage with a size of at least \p bytes
+		 *	@note		Passing `0` as \p bytes will return a `nullptr`.
 		 *	@param[in]	bytes - Requested allocation size in bytes.
 		 *	@return		Pointer to newly allocated memory.
 		 *	@throw		ErrorCode - In case of failure.

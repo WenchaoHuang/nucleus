@@ -79,11 +79,11 @@ int main()
 
 	printf("\n");
 
-	ns::Array<int>		my_data(dev_alloc, 100);
-	my_data.resize(200);
-	my_data.resize(300);
-	my_data.resize(400);
-	my_data.clear();
+	ns::Array<int> my_data(dev_alloc, 100);
+	my_data = ns::Array<int>(dev_alloc, 200);
+	my_data = ns::Array<int>(dev_alloc, 300);
+	my_data = ns::Array<int>(dev_alloc, 400);
+	my_data = ns::Array<int>(dev_alloc, 0);
 
 	printf("\n");
 	system("pause");

@@ -33,41 +33,50 @@
 
 static void test(dev::Span<int> a, dev::Ptr2<const float> b, dev::Ptr3<float> c)
 {
-
 }
 
 
 void test_array()
 {
-	auto device = ns::Runtime::device(0);
+	auto device	   = ns::Runtime::device(0);
 	auto allocator = device->default_allocator();
 
-	ns::Array<int>					array0;
-	ns::Array<int>					array1(allocator, 100);
-	ns::Array<int>					array11 = std::move(array1);
-	dev::Span<int, 5>				span0 = array11.span<5>();
-	dev::Span<const int, 5>			span1 = array11.span<5>();
+	ns::Array<int>			 array0;
+	ns::Array<int>			 array01(100);
+	ns::Array<int>			 array02(allocator);
+	ns::Array<int>			 array03(allocator, 100);
+	ns::Array<int>			 array11 = std::move(array01);
+	dev::Span<int>			 span0	 = array11.span();
+	dev::Span<const int>	 span1	 = array11.cspan();
+	dev::Span<const int, 10> span2	 = array11.cspan<10>();
+	dev::Span<int, 10>		 span3	 = array11.span<10>();
+	dev::Span<int>			 span4	 = array11.subspan(10);
+	dev::Span<int>			 span5	 = array11.subspan(10, 10);
+	dev::Span<const int>	 span6	 = array11.csubspan(10, 10);
+	dev::Span<const int>	 span7	 = array11.csubspan(10);
+	dev::Span<const int, 10> span8	 = array11.csubspan<10>(10, 10);
+	dev::Span<const int, 10> span9	 = array11.csubspan<10>(10);
 
-	ns::Array2D<float>				array2;
-	ns::Array2D<float>				array3(allocator, 100, 100);
-	ns::Array2D<float>				array33 = std::move(array3);
+	ns::Array2D<float> array2;
+	ns::Array2D<float> array3(allocator, 100, 100);
+	ns::Array2D<float> array33 = std::move(array3);
 
-	ns::Array3D<float>				array4;
-	ns::Array3D<float>				array5(allocator, 100, 100, 100);
-	ns::Array3D<float>				array55 = std::move(array5);
+	ns::Array3D<float> array4;
+	ns::Array3D<float> array5(allocator, 100, 100, 100);
+	ns::Array3D<float> array55 = std::move(array5);
 
-	ns::Array<int>					array1Default(100);
-	ns::Array2D<int>				array2Default(100, 100);
-	ns::Array3D<int>				array3Default(100, 100, 100);
+	ns::Array<int>	 array1Default(100);
+	ns::Array2D<int> array2Default(100, 100);
+	ns::Array3D<int> array3Default(100, 100, 100);
 
-	std::vector<ns::Array<int>>		arrArray0;
-	std::vector<ns::Array<int>>		arrArray1(200);
+	std::vector<ns::Array<int>> arrArray0;
+	std::vector<ns::Array<int>> arrArray1(200);
 
-	arrArray1[0].resize(allocator, 10);
+	arrArray1[0] = ns::Array<int>(allocator, 10);
 	arrArray1.resize(20);
 
 	assert(array0.empty());
-	assert(array1.empty());
+	assert(array01.empty());
 	assert(!array11.empty());
 	assert(arrArray1[0].size() == 10);
 	assert(array1Default.allocator() == ns::Runtime::default_allocator());
@@ -78,13 +87,13 @@ void test_array()
 	{
 		assert(array11.size() == 100);
 		assert(array11.size_bytes() == 100 * sizeof(int));
-		assert(!array11.release_buffer().empty());
-		assert(array11.allocator() == nullptr);
-		array11.resize(allocator, 200);
-		array11.resize(300);
-		array11.resize(300);
-		array11.clear();
-		array11.cspan();
+		assert(array11.allocator() != nullptr);
+		array11 = ns::Array<int>(allocator, 200);
+		array11 = ns::Array<int>(300);
+		array11 = ns::Array<int>(300);
+		array11.cspan<10>();
+		array11.span<10>();
+		array11.release();
 		array11.span();
 		assert(array11.data() == nullptr);
 	}
