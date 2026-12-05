@@ -22,7 +22,7 @@
 #pragma once
 
 #include "fwd.h"
-#include "buffer.h"
+#include "array.h"
 #include "logger.h"
 #include "runtime.h"
 #include "device_pointer.h"
@@ -43,7 +43,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Construct an empty array.
-		Array3D() noexcept : dev::Ptr3<Type>(nullptr), buffer_() {}
+		Array3D() noexcept : dev::Ptr3<Type>(nullptr), array_() {}
 
 		//!	@brief		Allocates a 3D array with specified dimensions using the default allocator.
 		explicit Array3D(size_t width, size_t height, size_t depth) : Array3D(Runtime::default_allocator(), width, height, depth) {}
@@ -52,8 +52,8 @@ namespace NS_NAMESPACE
 		explicit Array3D(std::shared_ptr<Allocator> allocator, size_t width, size_t height, size_t depth) : Array3D() { this->resize(std::move(allocator), width, height, depth); }
 
 		//!	@brief		Move constructor. Transfers ownership from another array.
-		Array3D(Array3D && rhs) : buffer_(std::move(rhs.buffer_)),
-			dev::Ptr3<Type>(std::exchange(rhs.data_, nullptr), std::exchange(rhs.height_, 0), std::exchange(rhs.width_, 0), std::exchange(rhs.depth_, 0)) {}
+		Array3D(Array3D && rhs) :
+			dev::Ptr3<Type>(std::exchange(rhs.data_, nullptr), std::exchange(rhs.width_, 0), std::exchange(rhs.height_, 0), std::exchange(rhs.depth_, 0)), array_(std::move(rhs.array_)) {}
 
 	public:
 
@@ -71,15 +71,15 @@ namespace NS_NAMESPACE
 
 			if ((this->allocator() != allocator) || (this->size() != width * height * depth))
 			{
-				buffer_ = Buffer(std::move(allocator), sizeof(Type) * width * height * depth);
-
-				dev::Ptr3<Type>::data_ = reinterpret_cast<Type*>(buffer_.data());
+				array_ = Array<Type>(std::move(allocator), width * height * depth);
 
 				dev::Ptr3<Type>::height_ = static_cast<uint32_t>(height);
 
 				dev::Ptr3<Type>::width_ = static_cast<uint32_t>(width);
 
 				dev::Ptr3<Type>::depth_ = static_cast<uint32_t>(depth);
+
+				dev::Ptr3<Type>::data_ = array_.data();
 			}
 			else if ((this->width() != width) || (this->height() != height) || (this->depth() != depth))
 			{
@@ -134,15 +134,15 @@ namespace NS_NAMESPACE
 		 */
 		const std::shared_ptr<Allocator> & allocator() const
 		{
-			return buffer_.allocator();
+			return array_.allocator();
 		}
 
 
 		/**
-		 *	@brief		Releases the ownership of the internal buffer and returns it.
+		 *	@brief		Releases the ownership of the internal array and returns it.
 		 *	@note		After this call, the Array3D will be in an empty state.
 		 */
-		Buffer release_buffer()
+		Array<Type> release_array()
 		{
 			dev::Ptr3<Type>::width_ = 0;
 			
@@ -152,7 +152,7 @@ namespace NS_NAMESPACE
 
 			dev::Ptr3<Type>::data_ = nullptr;
 
-			return std::exchange(buffer_, Buffer());
+			return std::exchange(array_, Array<Type>());
 		}
 
 
@@ -161,15 +161,18 @@ namespace NS_NAMESPACE
 		 */
 		void operator=(Array3D && rhs) noexcept
 		{
-			dev::Ptr3<Type>::data_ = std::exchange(rhs.data_, nullptr);
+			if (this != &rhs)
+			{
+				dev::Ptr3<Type>::data_ = std::exchange(rhs.data_, nullptr);
 
-			dev::Ptr3<Type>::height_ = std::exchange(rhs.height_, 0);
+				dev::Ptr3<Type>::height_ = std::exchange(rhs.height_, 0);
 
-			dev::Ptr3<Type>::width_ = std::exchange(rhs.width_, 0);
+				dev::Ptr3<Type>::width_ = std::exchange(rhs.width_, 0);
 
-			dev::Ptr3<Type>::depth_ = std::exchange(rhs.depth_, 0);
+				dev::Ptr3<Type>::depth_ = std::exchange(rhs.depth_, 0);
 
-			buffer_ = std::move(rhs.buffer_);
+				array_ = std::move(rhs.array_);
+			}
 		}
 
 
@@ -187,7 +190,7 @@ namespace NS_NAMESPACE
 
 			std::swap(dev::Ptr3<Type>::data_, rhs.data_);
 
-			std::swap(buffer_, rhs.buffer_);
+			array_.swap(rhs.array_);
 		}
 
 
@@ -196,18 +199,15 @@ namespace NS_NAMESPACE
 		 */
 		void clear() noexcept
 		{
-			if (buffer_)
-			{
-				dev::Ptr3<Type>::data_ = nullptr;
+			dev::Ptr3<Type>::data_ = nullptr;
 
-				dev::Ptr3<Type>::height_ = 0;
+			dev::Ptr3<Type>::height_ = 0;
 
-				dev::Ptr3<Type>::depth_ = 0;
+			dev::Ptr3<Type>::depth_ = 0;
 
-				dev::Ptr3<Type>::width_ = 0;
+			dev::Ptr3<Type>::width_ = 0;
 
-				buffer_ = Buffer();
-			}
+			array_ = Array<Type>();
 		}
 
 
@@ -226,6 +226,6 @@ namespace NS_NAMESPACE
 
 	private:
 
-		Buffer		buffer_;
+		Array<Type>		array_;
 	};
 }

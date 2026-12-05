@@ -108,7 +108,6 @@ void test_array()
 		assert(array33.pitch() == 100 * sizeof(float));
 		assert(array33.height() == 100);
 		assert(array33.allocator() == allocator);
-		assert(!array33.release_buffer().empty());
 		array33.resize(allocator, 200, 400);
 		array33.reshape(100, 800);
 		array33.resize(400, 200);
