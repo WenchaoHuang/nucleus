@@ -116,7 +116,7 @@ namespace NS_NAMESPACE
 	 */
 	inline Stream & Stream::launch_kernel_impl(const void * func, const dim3 & grid_dim, const dim3 & block_dim, size_t shared_mem, void ** args)
 	{
-		if (grid_dim.x * grid_dim.y * grid_dim.z * block_dim.x * block_dim.y * block_dim.z != 0)
+		if (grid_dim.x && grid_dim.y && grid_dim.z && block_dim.x && block_dim.y && block_dim.z)
 		{
 			this->acquire_device_context();
 
@@ -190,176 +190,48 @@ namespace NS_NAMESPACE
 
 	template<typename... Args> ExecDep Graph::launch_kernel(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem, Args... args)
 	{
-		if (immediate_launch_stream_ != nullptr)	//	in immediate launch mode
+		if (immediate_launch_stream_ != nullptr)
 		{
 			immediate_launch_stream_->launch(func, grid_dim, block_dim, shared_mem)(args...);
-
 			return ExecDep{ id_, -1 };
 		}
-		else if (grid_dim.x * grid_dim.y * grid_dim.z * block_dim.x * block_dim.y * block_dim.z == 0)
-		{
+
+		if (!grid_dim.x || !grid_dim.y || !grid_dim.z || !block_dim.x || !block_dim.y || !block_dim.z)
 			return this->barrier(dependencies);
-		}
-		else /////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+		constexpr size_t param_bytes = sizeof(grid_dim) + sizeof(block_dim) + sizeof(shared_mem) + (0 + ... + sizeof(args));
+		char param_cache[param_bytes];
+		size_t offset = 0;
+		auto cache = [&](const auto & value)
 		{
-			const uint64_t dep_hash = this->cache_dependencies(dependencies);
+			std::memcpy(param_cache + offset, &value, sizeof(value));
+			offset += sizeof(value);
+		};
 
-			constexpr size_t param_bytes = sizeof(grid_dim) + sizeof(block_dim) + sizeof(shared_mem) + (sizeof(args) + ...);
+		cache(grid_dim);
+		cache(block_dim);
+		cache(shared_mem);
+		(cache(args), ...);
 
-			char param_cache[param_bytes];												size_t param_offset = 0;
-			((std::memcpy(param_cache + param_offset, &grid_dim, sizeof(grid_dim)), param_offset += sizeof(grid_dim)));
-			((std::memcpy(param_cache + param_offset, &block_dim, sizeof(block_dim)), param_offset += sizeof(block_dim)));
-			((std::memcpy(param_cache + param_offset, &shared_mem, sizeof(shared_mem)), param_offset += sizeof(shared_mem)));
-			((std::memcpy(param_cache + param_offset, &args, sizeof(args)), param_offset += sizeof(args)), ...);
-
-			if (indicator_ < nodes_.size())	//	in validating state
+		return this->record_node(reinterpret_cast<const void*>(func), dependencies, param_cache, param_bytes,
+			[=](cudaGraph_t graph, cudaGraphNode_t & node, const cudaGraphNode_t * deps, size_t count) mutable
 			{
-				if ((nodes_[indicator_].func != reinterpret_cast<void*>(func)) || (nodes_[indicator_].dep_hash != dep_hash))	//	dependencies changes
-				{
-					nodes_.resize(indicator_);
-				}
-				else if (std::memcmp(param_binaries_.data() + param_offset_, param_cache, param_bytes) != 0)	//	parameters changes
-				{
-					void * params[] = { ((void*)&args)... };
+				void * params[] = { &args..., nullptr };
+				cudaKernelNodeParams launch_params = {};
+				launch_params.func = reinterpret_cast<void*>(func);
+				launch_params.kernelParams = sizeof...(args) ? params : nullptr;
+				launch_params.sharedMemBytes = shared_mem;
+				launch_params.blockDim = block_dim;
+				launch_params.gridDim = grid_dim;
 
-					cudaKernelNodeParams			launch_params = {};
-					launch_params.func				= reinterpret_cast<void*>(func);
-					launch_params.extra				= nullptr;
-					launch_params.kernelParams		= params;
-					launch_params.sharedMemBytes		= shared_mem;
-					launch_params.blockDim			= block_dim;
-					launch_params.gridDim			= grid_dim;
+				cudaError_t err = node == nullptr ? cudaGraphAddKernelNode(&node, graph, deps, count, &launch_params)
+												 : cudaGraphKernelNodeSetParams(node, &launch_params);
 
-					cudaError_t err = cudaGraphKernelNodeSetParams(nodes_[indicator_].graph_node, &launch_params);
-
-					NS_ERROR_LOG_IF(err != cudaSuccess, "%s.", cudaGetErrorString(cudaGetLastError()));
-
-					std::memcpy(param_binaries_.data() + param_offset_, param_cache, param_bytes);
-
-					is_param_chg_ = true;
-				}
-			}
-
-			if (indicator_ >= nodes_.size())	//	topology changed
-			{
-				auto create_func = [=](cudaGraph_t graph, const cudaGraphNode_t * dependencies, size_t num_dependencies) -> cudaGraphNode_t
-				{
-					void * params[] = { ((void*)&args)... };	//	where magic happen, all parameters will captured in the lambda!
-
-					cudaGraphNode_t					graph_node = nullptr;
-					cudaKernelNodeParams			launch_params = {};
-					launch_params.func				= reinterpret_cast<void*>(func);
-					launch_params.extra				= nullptr;
-					launch_params.kernelParams		= params;
-					launch_params.sharedMemBytes		= shared_mem;
-					launch_params.blockDim			= block_dim;
-					launch_params.gridDim			= grid_dim;
-
-					cudaError_t err = cudaGraphAddKernelNode(&graph_node, graph, dependencies, num_dependencies, &launch_params);
-
-					NS_ERROR_LOG_IF(err != cudaSuccess, "%s.", cudaGetErrorString(cudaGetLastError()));
-
-					return graph_node;
-				};
-
-				param_binaries_.resize(param_binaries_.size() + param_bytes);
-
-				std::memcpy(param_binaries_.data() + param_offset_, param_cache, param_bytes);
-
-				nodes_.emplace_back(reinterpret_cast<void*>(func), dep_hash, param_bytes, dep_indices_cache_, create_func);
-
-				is_topo_chg_ = true;
-			}
-
-			param_offset_ += param_bytes;
-
-			return ExecDep{ id_, indicator_++ };
-		}
+				if (err != cudaSuccess)
+					throw static_cast<ErrorCode>(err);
+			});
 	}
 
-	template<> inline ExecDep Graph::launch_kernel<>(KernelFunc<> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem)
-	{
-		if (immediate_launch_stream_ != nullptr)	//	in immediate launch mode
-		{
-			immediate_launch_stream_->launch(func, grid_dim, block_dim, shared_mem)();
-
-			return ExecDep{ id_, -1 };
-		}
-		else if (grid_dim.x * grid_dim.y * grid_dim.z * block_dim.x * block_dim.y * block_dim.z == 0)
-		{
-			return this->barrier(dependencies);
-		}
-		else /////////////////////////////////////////////////////////////////////////////////////////////////////////////
-		{
-			const uint64_t dep_hash = this->cache_dependencies(dependencies);
-
-			constexpr size_t param_bytes = sizeof(grid_dim) + sizeof(block_dim) + sizeof(shared_mem);
-
-			char param_cache[param_bytes];												size_t param_offset = 0;
-			((std::memcpy(param_cache + param_offset, &grid_dim, sizeof(grid_dim)), param_offset += sizeof(grid_dim)));
-			((std::memcpy(param_cache + param_offset, &block_dim, sizeof(block_dim)), param_offset += sizeof(block_dim)));
-			((std::memcpy(param_cache + param_offset, &shared_mem, sizeof(shared_mem)), param_offset += sizeof(shared_mem)));
-
-			if (indicator_ < nodes_.size())	//	in validating state
-			{
-				if ((nodes_[indicator_].func != reinterpret_cast<void*>(func)) || (nodes_[indicator_].dep_hash != dep_hash))	//	dependencies changes
-				{
-					nodes_.resize(indicator_);
-				}
-				else if (std::memcmp(param_binaries_.data() + param_offset_, param_cache, param_bytes) != 0)	//	parameters changes
-				{
-					cudaKernelNodeParams			launch_params = {};
-					launch_params.func				= reinterpret_cast<void*>(func);
-					launch_params.extra				= nullptr;
-					launch_params.kernelParams		= nullptr;
-					launch_params.sharedMemBytes		= shared_mem;
-					launch_params.blockDim			= block_dim;
-					launch_params.gridDim			= grid_dim;
-
-					cudaError_t err = cudaGraphKernelNodeSetParams(nodes_[indicator_].graph_node, &launch_params);
-
-					NS_ERROR_LOG_IF(err != cudaSuccess, "%s.", cudaGetErrorString(cudaGetLastError()));
-
-					std::memcpy(param_binaries_.data() + param_offset_, param_cache, param_bytes);
-
-					is_param_chg_ = true;
-				}
-			}
-
-			if (indicator_ >= nodes_.size())	//	topology changed
-			{
-				auto create_func = [=](cudaGraph_t graph, const cudaGraphNode_t * dependencies, size_t num_dependencies) -> cudaGraphNode_t
-				{
-					cudaGraphNode_t					graph_node = nullptr;
-					cudaKernelNodeParams			launch_params = {};
-					launch_params.func				= reinterpret_cast<void*>(func);
-					launch_params.extra				= nullptr;
-					launch_params.kernelParams		= nullptr;
-					launch_params.sharedMemBytes		= shared_mem;
-					launch_params.blockDim			= block_dim;
-					launch_params.gridDim			= grid_dim;
-
-					cudaError_t err = cudaGraphAddKernelNode(&graph_node, graph, dependencies, num_dependencies, &launch_params);
-
-					NS_ERROR_LOG_IF(err != cudaSuccess, "%s.", cudaGetErrorString(cudaGetLastError()));
-
-					return graph_node;
-				};
-
-				param_binaries_.resize(param_binaries_.size() + param_bytes);
-
-				std::memcpy(param_binaries_.data() + param_offset_, param_cache, param_bytes);
-
-				nodes_.emplace_back(reinterpret_cast<void*>(func), dep_hash, param_bytes, dep_indices_cache_, create_func);
-
-				is_topo_chg_ = true;
-			}
-
-			param_offset_ += param_bytes;
-
-			return ExecDep{ id_, indicator_++ };
-		}
-	}
 
 	template<typename... Args> NS_NODISCARD auto Graph::launch(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem)
 	{
@@ -368,6 +240,6 @@ namespace NS_NAMESPACE
 
 	template<typename... Args> NS_NODISCARD auto Graph::launch(KernelFunc<Args...> func, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem)
 	{
-		return [=, this](Args... args) -> ExecDep { return this->launch_kernel(func, nullptr, grid_dim, block_dim, shared_mem, args...); };
+		return [=, this](Args... args) -> ExecDep { return this->launch_kernel(func, {}, grid_dim, block_dim, shared_mem, args...); };
 	}
 }

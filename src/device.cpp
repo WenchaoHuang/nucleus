@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -88,19 +88,15 @@ void Device::sync() const
 
 void Device::set_current() const
 {
-	thread_local int current_device = 0;
+	int current_device = 0;
 
-	if (this->id_ != current_device)
-	{
-		cudaError_t err = cudaSetDevice(this->id_);
+	cudaError_t err = cudaGetDevice(&current_device);
 
-		if (err != cudaSuccess)
-		{
-			throw static_cast<ErrorCode>(err);
-		}
+	if (err == cudaSuccess && current_device != this->id_)
+		err = cudaSetDevice(this->id_);
 
-		current_device = this->id_;
-	}
+	if (err != cudaSuccess)
+		throw static_cast<ErrorCode>(err);
 }
 
 

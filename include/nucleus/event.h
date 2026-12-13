@@ -161,11 +161,9 @@ namespace NS_NAMESPACE
 		{
 			if (this != &other)
 			{
-				this->~Event();
-
-				event_ = std::exchange(other.event_, cudaEvent_t{});
-
-				device_ = std::exchange(other.device_, nullptr);
+				Event previous(std::move(other));
+				std::swap(event_, previous.event_);
+				std::swap(device_, previous.device_);
 			}
 
 			return *this;

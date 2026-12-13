@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -71,6 +71,8 @@ Runtime::Runtime()
 
 	try
 	{
+		cuda_devices_.reserve(device_count);
+
 		for (int i = 0; i < device_count; i++)
 		{
 			cudaDeviceProp dev_prop = {};

@@ -99,7 +99,7 @@ namespace NS_NAMESPACE
 
 
 		/**
-		 *	@brief		Return pointer to physical device.
+		 *	@brief		Return a device by its CUDA ordinal.
 		 *	@throw		ErrorCode - If CUDA runtime initialization fails.
 		 */
 		static Device * device(size_t index) { return Runtime::instance()->cuda_devices_[index]; }
@@ -113,12 +113,12 @@ namespace NS_NAMESPACE
 
 
 		/**
-		 *	@brief		Return constant reference of the default device allocator.
+		 *	@brief		Retain the current default device allocator.
 		 *	@note		The default device allocator is used for allocating device memory when no allocator is specified.
 		 *	@note		The default device allocator is initialized to the default allocator of the first device.
 		 *	@throw		ErrorCode - If CUDA runtime initialization fails.
 		 */
-		static const std::shared_ptr<DeviceAllocator> & default_allocator() { return Runtime::instance()->default_alloc_; }
+		static std::shared_ptr<DeviceAllocator> default_allocator() { return Runtime::instance()->default_alloc_; }
 
 
 		/**

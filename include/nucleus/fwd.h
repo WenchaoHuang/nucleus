@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -35,6 +35,7 @@
 	typedef struct CUevent_st *					cudaEvent_t;
 	typedef struct CUgraph_st *					cudaGraph_t;
 	typedef struct CUstream_st *				cudaStream_t;
+	typedef struct CUmemPoolHandle_st *			cudaMemPool_t;
 	typedef struct CUgraphNode_st *				cudaGraphNode_t;
 	typedef struct CUgraphExec_st *				cudaGraphExec_t;
 	typedef struct cudaMipmappedArray *			cudaMipmappedArray_t;
@@ -52,6 +53,7 @@ namespace NS_NAMESPACE
 	class Runtime;
 	class EventRef;
 	class Allocator;
+	class MemoryPool;
 	class TimedEvent;
 	class ScopedTimer;
 	class ScratchArena;

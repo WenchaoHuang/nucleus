@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -20,11 +20,14 @@
  *	SOFTWARE.
  */
 
+#include <nucleus/array.h>
 #include <nucleus/graph.h>
 #include <nucleus/device.h>
 #include <nucleus/stream.h>
 #include <nucleus/runtime.h>
 #include <nucleus/launch_utils.cuh>
+
+#include <stdexcept>
 
 /*********************************************************************************
 ********************************    test_graph    ********************************
@@ -40,10 +43,70 @@ __global__ void Test0()
 	CUDA_for(i, 1);
 }
 
+__global__ void add_value(int * value, int increment)
+{
+	*value += increment;
+}
+
+static void test_graph_replay(ns::Stream & stream)
+{
+	ns::Graph graph;
+	ns::Array<int> data(stream.device()->default_allocator(), 1);
+	ns::Array<int> host(std::make_shared<ns::HostAllocator>(), 3);
+	host[0] = 5;
+	host[1] = 11;
+
+	auto replay = [&](int index, int increment, bool extra_node)
+	{
+		host[2] = 0;
+		graph.restart();
+		auto copy = graph.memcpy(data.data(), host.data() + index, 1);
+		auto add = graph.launch(add_value, { copy }, 1, 1)(data.data(), increment);
+		if (extra_node)
+			add = graph.barrier({ add });
+
+		graph.memcpy(host.data() + 2, data.data(), 1, { add });
+		graph.execute(&stream);
+		stream.sync();
+		if (host[2] != host[index] + increment)
+			throw std::runtime_error("Stale CUDA graph parameters");
+	};
+
+	replay(0, 2, false);
+	replay(1, 4, false);
+	replay(1, 4, true);
+	replay(0, 6, false);
+
+	graph.restart();
+	graph.execute(&stream);
+	graph.restart();
+	auto dep = graph.memset(data.data(), 17, 1);
+	dep = graph.memcpy<int>(nullptr, nullptr, 0, { dep });
+	dep = graph.launch(add_value, { dep }, 0, 1)(data.data(), 2);
+	graph.memcpy(host.data() + 2, data.data(), 1, { dep, dep });
+	graph.execute(&stream);
+	graph.execute(&stream);
+	stream.sync();
+	if (host[2] != 17)
+		throw std::runtime_error("Incorrect empty graph dependency");
+
+	graph.restart(&stream);
+	graph.launch(add_value, 1, 1)(data.data(), 3);
+	graph.memcpy(host.data() + 2, data.data(), 1);
+	graph.execute(&stream);
+	stream.sync();
+	if (host[2] != 20)
+		throw std::runtime_error("Incorrect immediate launch");
+
+	replay(1, 3, true);
+}
+
 void test_graph()
 {
 	auto device = ns::Runtime::device(0);
 	auto stream = &device->default_stream();
+
+	test_graph_replay(*stream);
 
 	std::vector<int>	input(100, 5);
 	std::vector<int>	output(100);

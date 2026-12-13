@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -20,7 +20,10 @@
  *	SOFTWARE.
  */
 
+#include <nucleus/array.h>
+#include <nucleus/device.h>
 #include <nucleus/runtime.h>
+#include <thread>
 
 /*********************************************************************************
 *******************************    test_runtime    *******************************
@@ -28,12 +31,34 @@
 
 void test_runtime()
 {
-	auto runtime = ns::Runtime::instance();
+	using ns::Runtime;
+	auto runtime = Runtime::instance();
 	auto allocator = ns::Runtime::default_allocator();
-	auto driver_version = ns::Runtime::driver_version();
-	auto runtime_version = ns::Runtime::version();
-	auto devices = ns::Runtime::devices();
-	auto device = ns::Runtime::device(0);
+	auto device = Runtime::device(0);
 
-	ns::Runtime::set_default_allocator(allocator);
+	if (Runtime::version().major < 12 || !Runtime::driver_version().major || device != Runtime::devices().front())
+		throw "Invalid CUDA runtime information";
+
+	auto other = std::make_shared<ns::DeviceAllocator>(device);
+	Runtime::set_default_allocator(other);
+
+	bool valid = true;
+	ns::Array<int> values(4);
+
+	std::thread reader([&]
+	{
+		for (int i = 0; i < 4096; ++i)
+		{
+			auto current = Runtime::default_allocator();
+			if (Runtime::instance() != runtime || (current != allocator && current != other))
+				valid = false;
+		}
+	});
+
+	for (int i = 0; i < 4096; ++i)
+		Runtime::set_default_allocator(i % 2 ? allocator : other);
+
+	reader.join();
+	if (!valid || values.allocator() != other || Runtime::default_allocator() != allocator)
+		throw "Default allocator change affected existing allocations";
 }

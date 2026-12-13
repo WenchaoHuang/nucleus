@@ -69,12 +69,8 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Set device to be used for GPU executions.
-		 *	@note		Mainly for internal call of `Stream::handle()`.
-		 *	@note		Set device as the current device for the calling host thread.
-		 *	@note		This call may be made from any host thread, to any device, and at
-		 *				any time.  This function will do no synchronization with the previous
-		 *				or new device, and should be considered a very low overhead call.
-		 *	@warning	Callling `::cudaSetDevice()` in other place is not allowed!
+		 *	@note		Set the current device for the calling host thread without synchronizing.
+		 *				Respects device changes made through the CUDA Runtime API.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
 		NS_API void set_current() const;
