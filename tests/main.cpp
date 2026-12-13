@@ -39,6 +39,7 @@ extern void test_surface();
 extern void test_texture();
 extern void test_dev_span();
 extern void test_allocator();
+extern void test_memory_pool();
 extern void test_buffer_slice();
 extern void test_scratch_arena();
 
@@ -50,6 +51,7 @@ int main()
 	test_event();
 	test_graph();
 	test_allocator();
+	test_memory_pool();
 	test_buffer();
 	test_dev_ptr();
 	test_array();

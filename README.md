@@ -27,7 +27,7 @@ Key design goals:
 
 See [Resource and Execution Contracts](#resource-and-execution-contracts) for the responsibilities that remain with the caller, and [Quick Start](#quick-start) for a complete allocation, launch, and readback example.
 
-For OptiX ray-tracing functionality, see the companion [Photon](https://github.com/WenchaoHuang/Photon) library.
+For OptiX ray tracing, see the companion [Gluon](https://github.com/WenchaoHuang/Gluon) library.
 
 ## Features
 
@@ -109,6 +109,7 @@ target_link_libraries(my_app PRIVATE Nucleus::nucleus)
 | Option | Default | Description |
 |---|---|---|
 | `NUCLEUS_BUILD_SHARED_LIB` | `ON` | Build as a shared library; set to `OFF` for a static library |
+| `NUCLEUS_CUDA_RUNTIME_STATIC` | `OFF` | Select static CUDA Runtime linkage for Nucleus and its tests and examples |
 | `NUCLEUS_BUILD_TESTS` | `OFF` | Build the test suite (`tests/`) |
 | `NUCLEUS_BUILD_EXAMPLES` | `OFF` | Build the bundled examples (`examples/`) |
 
@@ -214,6 +215,37 @@ auto myAlloc = std::make_shared<MyPoolAllocator>(device);
 ns::Array<float> buf(myAlloc, 1024);
 ```
 
+### Stream-ordered memory pools
+
+Use an explicit CUDA memory pool for temporary linear storage on devices
+where `ns::MemoryPool::is_supported(device)` is true. A pool allocator
+retains the stream and pool through the last allocation. It works with
+`Array`, `Buffer` and `ScratchArena`. Images continue to use CUDA arrays.
+
+```cpp
+#include <nucleus/memory_pool.h>
+#include <nucleus/stream.h>
+#include <nucleus/array.h>
+
+ns::MemoryPool pool(device);
+pool.set_release_threshold(64 * 1024 * 1024);
+auto queue = std::make_shared<ns::Stream>(device);
+auto alloc = pool.create_allocator(queue);
+{
+	ns::Array<float> temporary(alloc, 4096);
+	queue->memset(temporary.data(), 0, temporary.size_bytes());
+} // Enqueues cudaFreeAsync after the memset.
+queue->sync();
+pool.trim_to();
+```
+
+Use the allocation stream for all work on this storage, or record and wait
+on events in both directions. The consumer waits for the allocation and the
+producer waits for the final consumer before freeing it. The pool does not
+change the device's current CUDA pool. Inspect `used_bytes()` and
+`reserved_bytes()` after synchronization to distinguish live allocations
+from storage retained for reuse.
+
 ### Creating a Custom Stream
 
 ```cpp
@@ -228,7 +260,8 @@ stream.set_force_sync(true);
 
 ### Resource and Execution Contracts
 
-- **Ownership and views** — `Array<T>` owns its allocation through a `Buffer`; `dev::Span<T>` and `dev::Ptr<T>` borrow storage. Passing or copying a view does not extend the allocation's lifetime. Images share their backing allocation, which bound textures and surfaces also retain.
+- **Ownership and views** — `Array<T>` owns its allocation directly. `dev::Span<T>` and `dev::Ptr<T>` borrow storage. Passing or copying a view does not extend the allocation's lifetime. Images share their backing allocation, which bound textures and surfaces also retain.
+- **Buffer slices** — `BufferSlice<T>` retains a shared `Buffer`. Offsets use bytes and sizes use elements. A 2-D or 3-D subslice must cover a contiguous region. Use a pitched copy for a rectangular region with gaps between rows.
 - **Initialization** — Array allocations are uninitialized. Fill, copy, or write their contents before reading them. `Array<T>` does not construct or destroy individual elements.
 - **Asynchronous lifetime** — Keep allocations, host transfer buffers, and texture or surface objects alive until submitted work using them has completed. RAII defines cleanup; callers must establish completion before releasing resources. Use stream or event synchronization before the host consumes asynchronous results.
 - **Execution dependencies** — Operations submitted to one stream execute in order. Express dependencies between streams explicitly with events or synchronization. Kernel launches and graph execution do not infer data dependencies from pointers or views.
@@ -277,7 +310,7 @@ bool done = stream.is_idle();
 
 ### `ns::Array<T>` / `ns::Array2D<T>` / `ns::Array3D<T>`
 
-RAII wrappers for typed memory. `Array<T>` owns a `Buffer` and exposes its pointer, element count, and byte size. It does not inherit from a device view, but it converts to a dynamic `dev::Span<T>` or `dev::Span<const T>` like `std::vector` converts to dynamic `std::span`; fixed-extent spans must be constructed explicitly. `Array2D<T>` and `Array3D<T>` inherit from `dev::Ptr2<T>` and `dev::Ptr3<T>`, respectively.
+RAII wrappers for typed memory. `Array<T>` owns its allocation and exposes its pointer, element count, and byte size. It converts to a dynamic `dev::Span<T>` or `dev::Span<const T>` like `std::vector` converts to dynamic `std::span`. Construct fixed-extent spans explicitly. `Array2D<T>` and `Array3D<T>` inherit from `dev::Ptr2<T>` and `dev::Ptr3<T>`, respectively.
 
 ```cpp
 ns::Array<float>   a1(allocator, width);
@@ -403,10 +436,14 @@ stream.record(event);
 event.sync();
 
 // CUDA graph — automatically caches topology and updates parameters
-ns::Graph graph(device);
-auto dep = graph.launch(my_kernel, {}, grid, block)(args…);
-graph.execute(stream);
+ns::Graph graph;
+graph.restart();
+auto dep = graph.launch(my_kernel, grid, block)(args...);
+graph.memcpy(host_data, device_data, count, { dep });
+graph.execute(&stream);
 ```
+
+Call `execute(&stream)` again to replay the recorded graph. To change arguments or dependencies, call `restart()` and record the next sequence before executing it. An unchanged graph reuses its executable. Parameter changes use CUDA graph updates when possible. Passing a stream to `restart(&stream)` submits operations immediately until the next `restart()`.
 
 ### Images, Textures, and Surfaces
 
