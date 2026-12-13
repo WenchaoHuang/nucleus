@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -21,8 +21,14 @@
  */
 
 #include <span>
+#include <stdexcept>
 #include <cuda_runtime.h>
+#include <nucleus/array.h>
+#include <nucleus/device.h>
+#include <nucleus/stream.h>
+#include <nucleus/runtime.h>
 #include <nucleus/device_span.h>
+#include <nucleus/launch_utils.cuh>
 
 /*********************************************************************************
 ******************************    test_dev_span    *******************************
@@ -87,6 +93,10 @@ NS_CUDA_CALLABLE void test_dev_span_func()
 	******************************    Observers    *******************************
 	*****************************************************************************/
 
+	static_assert(default_copy_constructor_0.empty() && default_copy_constructor_1.empty());
+	static_assert(default_copy_constructor_2.empty() && default_copy_constructor_3.empty());
+	static_assert(copy_from_non_const_1.empty());
+	static_assert(copy_from_fixed_extented_0.empty() && copy_from_fixed_extented_1.empty() && copy_from_fixed_extented_2.empty());
 	static_assert(copy_from_non_const_0.empty());
 	static_assert(copy_from_non_const_0.size() == 0);
 	static_assert(copy_from_non_const_0.size_bytes() == 0);
@@ -101,12 +111,15 @@ NS_CUDA_CALLABLE void test_dev_span_func()
 	****************************    Element Access    ****************************
 	*****************************************************************************/
 
-	int index = 0;
+	[[maybe_unused]] int index = 0;
 
 	for (auto v : construct_form_array_5)
 	{
-		NS_ASSERT(v == index++);
+		NS_ASSERT(v == index);
+
+		++index;
 	}
+
 	NS_ASSERT(index == 5);
 	NS_ASSERT(construct_form_array_5[0] == 0);
 	NS_ASSERT(construct_form_array_5[1] == 1);
@@ -164,17 +177,17 @@ NS_CUDA_CALLABLE void test_dev_span_func()
 	***************************    Deduce span type    ***************************
 	*****************************************************************************/
 	
-//	deduce_span_type(std::span<int>());					//	error!!!
-	deduce_span_type<int>(std::span<int>());			//	pass!
-
 	deduce_span_type(construct_form_array_0);			//	pass!
 	deduce_span_type<int>(construct_form_array_0);		//	pass!
 }
 
 
-__global__ void test_span_kernel()
+__global__ void test_span_kernel(dev::Span<int> values)
 {
 	test_dev_span_func();
+
+	auto tail = values.last(2);
+	values.front() = tail.front() + tail.back();
 }
 
 
@@ -182,7 +195,21 @@ void test_dev_span()
 {
 	//	Test device-side span functionality in host code.
 	test_dev_span_func();
+	deduce_span_type<int>(std::span<int>());
 
 	// Launch a kernel to test device-side span functionality.
-	test_span_kernel << <1, 1 >> > ();
+	auto device = ns::Runtime::device(0);
+	auto & stream = device->default_stream();
+
+	ns::Array<int> values(device->default_allocator(), 3);
+
+	int result = 0;
+	const int input[] = { 0, 2, 3 };
+
+	stream.memcpy(values.data(), input, 3);
+	stream.launch(test_span_kernel, 1, 1)(values.span());
+	stream.memcpy(&result, values.data(), 1).sync();
+
+	if (result != 5)
+		throw std::runtime_error("Incorrect device span result");
 }

@@ -35,6 +35,13 @@ option(NUCLEUS_BUILD_EXAMPLES "Build examples for Nucleus library" OFF)
 option(NUCLEUS_BUILD_SHARED_LIB "Build Nucleus as shared library" ON)
 option(NUCLEUS_CUDA_RUNTIME_STATIC "Use static CUDA runtime" OFF)
 
+# Set CUDA runtime library type based on the option
+if(NUCLEUS_CUDA_RUNTIME_STATIC)
+	set(CMAKE_CUDA_RUNTIME_LIBRARY Static)
+else()
+	set(CMAKE_CUDA_RUNTIME_LIBRARY Shared)
+endif()
+
 # Target name
 set(TARGET_NAME nucleus)
 
@@ -95,12 +102,18 @@ endif()
 # Public namespaced alias
 add_library(Nucleus::nucleus ALIAS ${TARGET_NAME})
 
+# Set target properties
+target_compile_features(${TARGET_NAME} PUBLIC cxx_std_20)
+
 # Link directories
 if(NUCLEUS_CUDA_RUNTIME_STATIC)
 	target_link_libraries(${TARGET_NAME} PRIVATE CUDA::cudart_static)
 else()
 	target_link_libraries(${TARGET_NAME} PRIVATE CUDA::cudart)
 endif()
+
+# Set CUDA runtime library property for consumers
+set_property(TARGET ${TARGET_NAME} APPEND PROPERTY EXPORT_PROPERTIES CUDA_RUNTIME_LIBRARY)
 
 # Include directories
 target_include_directories(${TARGET_NAME} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>)

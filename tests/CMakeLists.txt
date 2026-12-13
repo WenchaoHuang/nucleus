@@ -30,6 +30,13 @@ file(GLOB TEST_CUDA_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cu"
 # Create the executable target
 add_executable(${TARGET_NAME} ${TEST_CPP_SOURCES} ${TEST_CUDA_SOURCES})
 
+# Keep the runtime checks in optimized test builds.
+foreach(config RELEASE RELWITHDEBINFO MINSIZEREL)
+	foreach(lang CXX CUDA)
+		string(REGEX REPLACE "(^| )[/-]DNDEBUG( |$)" " " CMAKE_${lang}_FLAGS_${config} "${CMAKE_${lang}_FLAGS_${config}}")
+	endforeach()
+endforeach()
+
 # Link directories
 target_link_libraries(${TARGET_NAME} PRIVATE Nucleus::nucleus)
 
@@ -43,6 +50,11 @@ endif()
 # MSVC settings
 if(MSVC)
 	target_compile_options(${TARGET_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/MP /W3 /WX /utf-8>)
+
+	# CUDA 12.0 MSBuild tasks can race on the shared compiler PDB even with /FS.
+	if(CMAKE_GENERATOR MATCHES "Visual Studio" AND CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 12.1)
+		set_property(TARGET ${TARGET_NAME} PROPERTY VS_GLOBAL_BuildInParallel false)
+	endif()
 endif()
 
 # NVCC flags
@@ -50,6 +62,9 @@ target_compile_options(${TARGET_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-
 
 # Add test
 add_test(NAME ${TARGET_NAME} COMMAND ${TARGET_NAME})
+if(WIN32 AND NOT NUCLEUS_CUDA_RUNTIME_STATIC AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+	set_tests_properties(${TARGET_NAME} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CUDAToolkit_BIN_DIR}")
+endif()
 
 # CMake properties
 set_target_properties(${TARGET_NAME} PROPERTIES
