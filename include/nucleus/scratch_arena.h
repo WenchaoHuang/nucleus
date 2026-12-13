@@ -21,7 +21,7 @@
  */
 #pragma once
 
-#include "buffer.h"
+#include "array.h"
 #include "utility.h"
 #include "device_span.h"
 #include "device_pointer.h"
@@ -33,7 +33,7 @@ namespace NS_NAMESPACE
 	*****************************************************************************/
 
 	/**
-	 *	@brief		Reusable temporary memory space backed by a single `Buffer`.
+	 *	@brief		Reusable temporary memory space backed by a single byte array.
 	 *	@note		A `ScratchArena` caches its largest allocation and reuses it for subsequent operations.
 	 *	@note		Temporary pointers become invalid when the scratch arena is reused, cleared,
 	 *				destroyed, or its buffer grows.
@@ -64,7 +64,7 @@ namespace NS_NAMESPACE
 		bool empty() const noexcept { return buffer_.empty(); }
 
 		//! @brief		Returns the cached buffer capacity in bytes.
-		size_t capacity() const noexcept { return buffer_.capacity(); }
+		size_t capacity() const noexcept { return buffer_.size_bytes(); }
 
 		//! @brief		Returns the number of bytes used since the last reuse.
 		size_t used() const noexcept { return offset_; }
@@ -93,9 +93,10 @@ namespace NS_NAMESPACE
 			if (count == 0)
 				return dev::Span<Type>(nullptr, 0);
 
-			const auto address = align_up(buffer_.address() + offset_, alignof(Type));
+			const auto base = reinterpret_cast<std::uintptr_t>(buffer_.data());
+			const auto address = align_up(base + offset_, alignof(Type));
 
-			offset_ = address - buffer_.address() + sizeof(Type) * count;
+			offset_ = address - base + sizeof(Type) * count;
 
 			return dev::Span<Type>(reinterpret_cast<Type*>(address), count);
 		}
@@ -137,9 +138,9 @@ namespace NS_NAMESPACE
 		 */
 		void reserve(size_t capacity)
 		{
-			if (capacity > buffer_.capacity())
+			if (capacity > this->capacity())
 			{
-				buffer_ = Buffer(allocator_, capacity);
+				buffer_.reallocate(allocator_, capacity);
 
 				offset_ = 0;
 			}
@@ -158,7 +159,7 @@ namespace NS_NAMESPACE
 		 */
 		void clear() noexcept
 		{
-			buffer_ = Buffer();
+			buffer_.release();
 
 			offset_ = 0;
 		}
@@ -166,7 +167,7 @@ namespace NS_NAMESPACE
 	private:
 
 		std::shared_ptr<Allocator>		allocator_;
-		Buffer							buffer_;
+		Array<byte>						buffer_;
 		size_t							offset_;
 	};
 }

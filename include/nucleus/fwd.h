@@ -47,7 +47,6 @@ namespace NS_NAMESPACE
 {
 	class Event;
 	class Graph;
-	class Buffer;
 	class Stream;
 	class Device;
 	class Runtime;
@@ -106,10 +105,6 @@ namespace NS_NAMESPACE
 	template<typename Type> class Array;
 	template<typename Type> class Array2D;
 	template<typename Type> class Array3D;
-
-	template<typename Type> class BufferSlice;
-	template<typename Type> class BufferSlice2D;
-	template<typename Type> class BufferSlice3D;
 
 	template<typename Type> class Image1D;
 	template<typename Type> class Image2D;

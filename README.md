@@ -220,7 +220,7 @@ ns::Array<float> buf(myAlloc, 1024);
 Use an explicit CUDA memory pool for temporary linear storage on devices
 where `ns::MemoryPool::is_supported(device)` is true. A pool allocator
 retains the stream and pool through the last allocation. It works with
-`Array`, `Buffer` and `ScratchArena`. Images continue to use CUDA arrays.
+`Array` and `ScratchArena`. Images continue to use CUDA arrays.
 
 ```cpp
 #include <nucleus/memory_pool.h>
@@ -261,7 +261,6 @@ stream.set_force_sync(true);
 ### Resource and Execution Contracts
 
 - **Ownership and views** — `Array<T>` owns its allocation directly. `dev::Span<T>` and `dev::Ptr<T>` borrow storage. Passing or copying a view does not extend the allocation's lifetime. Images share their backing allocation, which bound textures and surfaces also retain.
-- **Buffer slices** — `BufferSlice<T>` retains a shared `Buffer`. Offsets use bytes and sizes use elements. A 2-D or 3-D subslice must cover a contiguous region. Use a pitched copy for a rectangular region with gaps between rows.
 - **Initialization** — Array allocations are uninitialized. Fill, copy, or write their contents before reading them. `Array<T>` does not construct or destroy individual elements.
 - **Asynchronous lifetime** — Keep allocations, host transfer buffers, and texture or surface objects alive until submitted work using them has completed. RAII defines cleanup; callers must establish completion before releasing resources. Use stream or event synchronization before the host consumes asynchronous results.
 - **Execution dependencies** — Operations submitted to one stream execute in order. Express dependencies between streams explicitly with events or synchronization. Kernel launches and graph execution do not infer data dependencies from pointers or views.
@@ -529,10 +528,8 @@ Nucleus/
 │   ├── event.h             # ns::Event, ns::TimedEvent
 │   ├── graph.h             # ns::Graph    (CUDA graph with auto-caching)
 │   ├── allocator.h         # ns::Allocator, DeviceAllocator, HostAllocator
-│   ├── buffer.h            # ns::Buffer   (raw RAII memory block)
 │   ├── span.h              # ns::Span<T> (C++26 std::span compatibility patch)
 │   ├── device_span.h       # ns::dev::Span<T> (device-side contiguous view)
-│   ├── buffer_slice.h      # ns::BufferSlice<T>, BufferSlice2D<T>, BufferSlice3D<T> (owning typed slices)
 │   ├── scratch_arena.h     # ns::ScratchArena (reusable temporary memory)
 │   ├── array.h          	# ns::Array<T>
 │   ├── array_2d.h          # ns::Array2D<T>
