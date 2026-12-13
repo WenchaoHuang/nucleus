@@ -32,20 +32,12 @@ namespace NS_NAMESPACE
 	*****************************************************************************/
 
 	/**
-	 *	@brief		Computes the ceiling of integer division (x/y)
-	 *	@example	stream.launch(kernel, ns::ceil_div(count, 256), 256)(...);
-	 *	@note		The divisor must be nonzero and the result must fit a CUDA grid dimension.
-	 */
-	constexpr uint32_t ceil_div(size_t x, size_t y) { return static_cast<uint32_t>(x / y + (x % y != 0)); }
-
-
-	/**
 	 *	@brief		Rounds up a value to the nearest multiple of the given alignment.
 	 *	@example	size_t pitch = align_up(width, 16);
 	 *	@note		Useful for memory alignment, thread/block sizing, or buffer strides.
 	 *				Alignment must be a non-zero positive integer.
 	 */
-	constexpr size_t align_up(size_t x, size_t alignment)
+	NS_CUDA_CALLABLE constexpr size_t align_up(size_t x, size_t alignment)
 	{
 		const size_t remainder = x % alignment;
 
@@ -61,10 +53,18 @@ namespace NS_NAMESPACE
 	 *	@note		The starting offset is first aligned to the alignment requirement of Type,
 	 *				then advanced by the size of count elements.
 	 */
-	template<typename Type> constexpr size_t aligned_end_offset(size_t offset, size_t count)
+	template<typename Type> NS_CUDA_CALLABLE constexpr size_t aligned_end_offset(size_t offset, size_t count)
 	{
 		return count ? align_up(offset, alignof(Type)) + sizeof(Type) * count : offset;
 	}
+
+
+	/**
+	 *	@brief		Computes the ceiling of integer division (x/y)
+	 *	@example	stream.launch(kernel, ns::ceil_div(count, 256), 256)(...);
+	 *	@note		The divisor must be nonzero and the result must fit a CUDA grid dimension.
+	 */
+	NS_CUDA_CALLABLE constexpr uint32_t ceil_div(size_t x, size_t y) { return static_cast<uint32_t>(x / y + (x % y != 0)); }
 
 
 	/**
@@ -76,7 +76,7 @@ namespace NS_NAMESPACE
 	 *	@param[in]	size - Size of the cubemap face (width/height).
 	 *	@note		Face indices correspond to: 0=+X, 1=-X, 2=+Y, 3=-Y, 4=+Z, 5=-Z.
 	 */
-	template<float3_like Type = float3> constexpr Type cubemap_texel_to_direction(int face, float x, float y, int size)
+	template<float3_like Type = float3> NS_CUDA_CALLABLE constexpr Type cubemap_texel_to_direction(int face, float x, float y, int size)
 	{
 		float u = 2.0f * x / float(size) - 1.0f;
 		float v = 2.0f * y / float(size) - 1.0f;
