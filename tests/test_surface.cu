@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -25,6 +25,7 @@
 #include <nucleus/surface.h>
 #include <nucleus/device_surface.h>
 #include <device_launch_parameters.h>
+#include <stdexcept>
 
 /*********************************************************************************
 ******************************    test_dev_surf    *******************************
@@ -143,6 +144,13 @@ __global__ void test_device_surface(dev::Surf1D<int> surface0, dev::Surf1D<const
 }
 
 
+static void check_surface(const auto & surface)
+{
+	if (surface.accessor().handle() != surface.handle() || surface.accessor().width() != surface.image().width())
+		throw std::runtime_error("Invalid read-only surface accessor");
+}
+
+
 void test_surface()
 {
 	auto device = ns::Runtime::device(0);
@@ -190,6 +198,24 @@ void test_surface()
 	surface6.image();
 	surface6.accessor();
 	surface6.handle();
+
+	check_surface(surface0);
+	check_surface(surface1);
+	check_surface(surface2);
+	check_surface(surface3);
+	check_surface(surface4);
+	check_surface(surface5);
+	check_surface(surface6);
+
+	const auto handle = surface1.handle();
+	ns::Surface2D<short> temp(std::move(surface1));
+	if (!surface1.empty() || surface1.image() || !surface1.accessor().empty() || temp.handle() != handle)
+		throw std::runtime_error("Invalid surface move construction");
+
+	surface1.bind(ns::Image2D<short>(allocator, 2, 2));
+	surface1 = std::move(temp);
+	if (!temp.empty() || surface1.handle() != handle)
+		throw std::runtime_error("Invalid surface move assignment");
 
 	test_device_surface << <1, 1 >> > (surface0, surface0,
 									   surface1, surface1,

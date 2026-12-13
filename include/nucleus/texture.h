@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -25,6 +25,7 @@
 #include "format.h"
 #include "sampler.h"
 #include "device_texture.h"
+#include <utility>
 
 namespace NS_NAMESPACE
 {
@@ -49,6 +50,22 @@ namespace NS_NAMESPACE
 		 *	@throws		ErrorCode - In case of failure.
 		 */
 		NS_API explicit TextureBase(std::shared_ptr<ImageBase> image, Sampler sampler, Format view_format);
+
+		//!	@brief		Move constructor. Transfers ownership from another texture.
+		TextureBase(TextureBase && rhs) noexcept : image_(std::move(rhs.image_)), texture_(std::exchange(rhs.texture_, 0)), sampler_(rhs.sampler_) {}
+
+		//!	@brief		Move assignment operator. Transfers ownership from another texture.
+		TextureBase & operator=(TextureBase && rhs) noexcept
+		{
+			if (this != &rhs)
+			{
+				TextureBase previous(std::move(rhs));
+				std::swap(sampler_, previous.sampler_);
+				std::swap(texture_, previous.texture_);
+				std::swap(image_, previous.image_);
+			}
+			return *this;
+		}
 
 		//!	@brief		Destructor
 		NS_API ~TextureBase();
@@ -116,7 +133,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Returns shared pointer to the binded texture memory.
-		ImageTemplate<void> image() const { return *std::static_pointer_cast<ImageTemplate<void>>(image_); }
+		ImageTemplate<void> image() const { return image_ ? *std::static_pointer_cast<ImageTemplate<void>>(image_) : ImageTemplate<void>(); }
 
 		//!	@brief		Converts to a device texture object for kernal access.
 		operator dev_tex_template<Type>() const { return dev_tex_template<Type>(texture_); }

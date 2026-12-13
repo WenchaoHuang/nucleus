@@ -26,6 +26,7 @@
 #include <nucleus/image_2d.h>
 #include <nucleus/image_3d.h>
 #include <nucleus/image_cube.h>
+#include <stdexcept>
 
 /*********************************************************************************
 ********************************    test_image    ********************************
@@ -35,6 +36,12 @@ void test_image()
 {
 	auto device = ns::Runtime::device(0);
 	auto allocator = device->default_allocator();
+
+	ns::Image2DLod<float> odd(allocator, 3, 7, UINT32_MAX);
+	ns::ImageCubeLayeredLod<float> cubes(allocator, 2, 4, UINT32_MAX);
+	ns::Image1DLod<int> single(allocator, 1, 0);
+	if (odd.num_levels() != 3 || odd.level(2).height() != 1 || cubes.num_levels() != 2 || single.num_levels() != 1)
+		throw std::runtime_error("Incorrect number of mipmap levels");
 
 	//=========================    1D    =========================
 

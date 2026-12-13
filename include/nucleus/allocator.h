@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -54,7 +54,7 @@ namespace NS_NAMESPACE
 		 *	@return		Pointer to newly allocated memory.
 		 *	@throw		ErrorCode - In case of failure.
 		 */
-		NS_NODISCARD void * allocate_memory(size_t bytes) { return this->do_allocate_memory(bytes); }
+		NS_NODISCARD void * allocate_memory(size_t bytes) { return bytes ? this->do_allocate_memory(bytes) : nullptr; }
 
 
 		/**
@@ -62,7 +62,7 @@ namespace NS_NAMESPACE
 		 *	@param[in]	ptr - A pointer to the memory to be deallocated. This must be a pointer obtained from a prior
 		 *				call to `Allocator::allocate_memory()`, and the memory it points to must not yet have been deallocated.
 		 */
-		void deallocate_memory(void * ptr) { this->do_deallocate_memory(ptr); }
+		void deallocate_memory(void * ptr) { if (ptr) this->do_deallocate_memory(ptr); }
 
 	private:
 
@@ -93,7 +93,7 @@ namespace NS_NAMESPACE
 		 *	@note		Allocate host memory that is page-locked and accessible to the device.
 		 *	@param[in]	bytes - Requested allocation size in bytes.
 		 *	@return		Pointer to newly allocated memory.
-		 *	@details	Memories allocated by CUDA API are always aligned to 512B.
+		 *	@details	Custom allocators must satisfy the alignment of the requested element type.
 		 *	@details	If \p bytes is 0, nullptr will be returned.
 		 *	@throw		ErrorCode - In case of failure.
 		 */
@@ -125,6 +125,9 @@ namespace NS_NAMESPACE
 
 		//!	@brief		Return pointer to the device associated with.
 		Device * device() const { return device_; }
+
+		//!	Linear allocations are ordered on this stream, or immediately available if null.
+		virtual Stream * allocation_stream() const noexcept { return nullptr; }
 
 	public:
 
@@ -175,7 +178,7 @@ namespace NS_NAMESPACE
 		 *	@brief		Allocate linear memory on device.
 		 *	@param[in]	bytes - Requested allocation size in bytes.
 		 *	@return		Pointer to the newly allocated memory.
-		 *	@details	Memories allocated by CUDA API are always aligned to 512B.
+		 *	@details	Custom allocators must satisfy the alignment of the requested element type.
 		 *	@details	If \p bytes is 0, nullptr will be returned.
 		 *	@throw		ErrorCode - In case of failure.
 		 */

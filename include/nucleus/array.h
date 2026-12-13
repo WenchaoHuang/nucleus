@@ -34,7 +34,7 @@ namespace NS_NAMESPACE
 	*****************************************************************************/
 
 	/**
-	 *	@brief		Owns a contiguous allocation of typed memory through a `Buffer`.
+	 *	@brief		Owns a contiguous allocation of typed memory.
 	 *	@note		Elements are not initialized, constructed, or destroyed.
 	 */
 	template<typename Type> class Array
@@ -96,6 +96,7 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Reallocates the array with a new allocator and count.
+		 *	@note		If allocation fails, the original allocation is unchanged.
 		 *	@param[in]	allocator - Allocator to use for memory allocation.
 		 *	@param[in]	count - Number of elements to allocate.
 		 *	@throws		ErrorCode - In case of allocation failure.
@@ -104,10 +105,12 @@ namespace NS_NAMESPACE
 		{
 			if (allocator_ != allocator || count_ != count)
 			{
+				auto data = count ? static_cast<Type *>(allocator->allocate_memory(sizeof(Type) * count)) : nullptr;
+
 				this->release();
-				data_	   = static_cast<Type *>(allocator->allocate_memory(sizeof(Type) * count));
 				allocator_ = std::move(allocator);
 				count_	   = count;
+				data_	   = data;
 			}
 		}
 
@@ -152,13 +155,12 @@ namespace NS_NAMESPACE
 		 */
 		void release() noexcept
 		{
-			if (allocator_ != nullptr && data_ != nullptr)
-			{
+			if (data_ != nullptr)
 				allocator_->deallocate_memory(data_);
-				allocator_.reset();
-				data_  = nullptr;
-				count_ = 0;
-			}
+
+			allocator_.reset();
+			data_  = nullptr;
+			count_ = 0;
 		}
 
 	public:

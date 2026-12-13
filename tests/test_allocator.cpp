@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -52,10 +52,14 @@ void test_allocator()
 	auto device = ns::Runtime::device(0);
 
 	MyHostAllocator host_alloc;
+	auto empty_host = host_alloc.allocate_memory(0);
+	assert(empty_host == nullptr);
 	auto host_ptr = host_alloc.allocate_memory(110);
 	host_alloc.deallocate_memory(host_ptr);
 
 	ns::DeviceAllocator dev_alloc(device);
+	auto empty_device = dev_alloc.allocate_memory(0);
+	assert(empty_device == nullptr);
 	auto Ptr = dev_alloc.allocate_memory(128);
 	dev_alloc.deallocate_memory(Ptr);
 

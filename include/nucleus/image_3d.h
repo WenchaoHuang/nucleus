@@ -178,7 +178,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Return the specified level.
-		Image3D<void> level(size_t i) const { return Image3D<void>(mipmaps_[i]); }
+		Image3D<void> level(size_t i) const { return Image3D<void>(ImageLod::level(i)); }
 
 		//!	@brief		Returns the height of the image.
 		uint32_t height() const { return extent_.height; }
@@ -230,7 +230,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Return the specified level.
-		Image3D<Type> level(size_t i) const { return Image3D<Type>(mipmaps_[i]); }
+		Image3D<Type> level(size_t i) const { return Image3D<Type>(ImageLod::level(i)); }
 
 		//!	@brief		Returns the texel format of the image at compile time.
 		static constexpr Format format() { return FormatOf<Type>::value; }

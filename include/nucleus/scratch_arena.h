@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -81,6 +81,7 @@ namespace NS_NAMESPACE
 		 *	@brief		Allocates a typed contiguous temporary array.
 		 *	@param[in]	count - Number of elements to allocate.
 		 *	@return		Non-owning device pointer to the temporary array.
+		 *	@note		Reserve storage for the elements and any alignment padding before allocating.
 		 *	@warning	The returned pointer becomes invalid when the scratch arena is reused,
 		 *				cleared, destroyed, or its buffer grows.
 		 */
@@ -92,14 +93,9 @@ namespace NS_NAMESPACE
 			if (count == 0)
 				return dev::Span<Type>(nullptr, 0);
 
-			const size_t aligned_offset = align_up(offset_, alignof(Type));
-			const size_t allocation_end = aligned_offset + sizeof(Type) * count;
+			const auto address = align_up(buffer_.address() + offset_, alignof(Type));
 
-			NS_ASSERT(allocation_end <= buffer_.capacity());
-
-			offset_ = allocation_end;
-
-			auto address = buffer_.address() + aligned_offset;
+			offset_ = address - buffer_.address() + sizeof(Type) * count;
 
 			return dev::Span<Type>(reinterpret_cast<Type*>(address), count);
 		}
@@ -113,7 +109,7 @@ namespace NS_NAMESPACE
 		 */
 		template<typename Type> dev::Ptr2<Type> allocate2D(uint32_t width, uint32_t height)
 		{
-			auto values = this->allocate<Type>(width * height);
+			auto values = this->allocate<Type>(size_t(width) * height);
 
 			return dev::Ptr2<Type>(values.data(), width, height);
 		}
@@ -128,7 +124,7 @@ namespace NS_NAMESPACE
 		 */
 		template<typename Type> dev::Ptr3<Type> allocate3D(uint32_t width, uint32_t height, uint32_t depth)
 		{
-			auto values = this->allocate<Type>(width * height * depth);
+			auto values = this->allocate<Type>(size_t(width) * height * depth);
 
 			return dev::Ptr3<Type>(values.data(), width, height, depth);
 		}

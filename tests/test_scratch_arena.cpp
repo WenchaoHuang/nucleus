@@ -60,6 +60,10 @@ void test_scratch_arena()
 	static_assert(!std::is_copy_assignable_v<ns::ScratchArena>);
 	static_assert(!std::is_copy_constructible_v<ns::ScratchArena>);
 
+	static_assert(ns::ceil_div(SIZE_MAX, SIZE_MAX) == 1);
+	static_assert(ns::align_up(size_t(UINT32_MAX) + 2, 4) == size_t(UINT32_MAX) + 5);
+	static_assert(ns::aligned_end_offset<double>(3, 0) == 3);
+
 	auto allocator = std::make_shared<ScratchArenaAllocator>();
 	ns::ScratchArena arena(allocator);
 
@@ -96,8 +100,8 @@ void test_scratch_arena()
 	assert(volume.height() == 3);
 	assert(volume.depth() == 4);
 	assert(volume.size() == 24);
-	assert(reinterpret_cast<std::uintptr_t>(matrix.data()) % alignof(int) == 0);
-	assert(reinterpret_cast<std::uintptr_t>(volume.data()) % alignof(double) == 0);
+	assert(reinterpret_cast<std::uintptr_t>(matrix.data()) % alignof(double) == 0);
+	assert(reinterpret_cast<std::uintptr_t>(volume.data()) % alignof(ns::byte) == 0);
 	assert(arena.used() == required_capacity);
 	assert(arena.remaining() == 0);
 

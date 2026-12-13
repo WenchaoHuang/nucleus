@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -20,15 +20,18 @@
  *	SOFTWARE.
  */
 
+#include <nucleus/array.h>
 #include <nucleus/stream.h>
 #include <nucleus/device.h>
 #include <nucleus/runtime.h>
 #include <nucleus/texture.h>
+#include <nucleus/surface.h>
 #include <nucleus/image_1d.h>
 #include <nucleus/image_2d.h>
 #include <nucleus/image_3d.h>
 #include <nucleus/image_cube.h>
 #include <nucleus/launch_utils.cuh>
+#include <stdexcept>
 
 /*********************************************************************************
 *******************************    test_texture    *******************************
@@ -108,11 +111,36 @@ __global__ void test_device_texture(dev::Tex1D<int> tex0, dev::Tex1DLod<int> tex
 }
 
 
+__global__ void read_moved_image(ns::dev::Tex2D<float> texture, ns::dev::Surf2D<const float> surface, float * values)
+{
+	values[0] = texture.fetch(0.5f, 0.5f);
+	values[1] = surface.read(1, 1);
+}
+
+
 void test_texture()
 {
 	auto device = ns::Runtime::device(0);
 	auto allocator = device->default_allocator();
 	auto & stream = device->default_stream();
+
+	ns::Image2D<float> image(allocator, 3, 3);
+	const float pixels[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+	stream.memcpy_2d(image.data(), pixels, 3 * sizeof(float), 3, 3);
+
+	ns::Texture2D<float> source_texture(image);
+	ns::Surface2D<float> source_surface(image);
+	const auto texture = std::move(source_texture);
+	const auto surface = std::move(source_surface);
+	image = {};
+
+	ns::Array<float> values(allocator, 2);
+	stream.launch(read_moved_image, 1, 1)(texture.accessor(), surface.accessor(), values.data());
+
+	float result[2];
+	stream.memcpy(result, values.data(), 2).sync();
+	if (result[0] != pixels[4] || result[1] != pixels[4])
+		throw std::runtime_error("Texture and surface did not retain the shared image");
 
 	//	1D
 	ns::Texture1D<int> texture0(ns::Image1D<int>(allocator, 10));
@@ -130,6 +158,14 @@ void test_texture()
 	//	2D
 	ns::Texture2D<float> texture4(ns::Image2D<char>(allocator, 10, 10));
 	assert(texture4.image());
+	const auto handle = texture4.accessor().handle();
+	ns::Texture2D<float> temp(std::move(texture4));
+	if (!texture4.empty() || texture4.image() || temp.accessor().handle() != handle)
+		throw std::runtime_error("Invalid texture move construction");
+	texture4 = ns::Texture2D<float>(ns::Image2D<float>(allocator, 2, 2));
+	texture4 = std::move(temp);
+	if (!temp.empty() || texture4.accessor().handle() != handle || texture4.image().height() != 10)
+		throw std::runtime_error("Invalid texture move assignment");
 
 	ns::Texture2DLod<int> texture5(ns::Image2DLod<int>(allocator, 10, 10, 2));
 	assert(texture5.image());

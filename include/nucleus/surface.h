@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -26,6 +26,7 @@
 #include "image_3d.h"
 #include "image_cube.h"
 #include "device_surface.h"
+#include <utility>
 
 namespace NS_NAMESPACE
 {
@@ -60,6 +61,21 @@ namespace NS_NAMESPACE
 
 	protected:
 
+		//!	@brief		Move constructor. Transfers ownership from another surface.
+		Surface(Surface && rhs) noexcept : surface_(std::exchange(rhs.surface_, 0)), image_(std::move(rhs.image_)) {}
+
+		//!	@brief		Move assignment operator. Transfers ownership from another surface.
+		Surface & operator=(Surface && rhs) noexcept
+		{
+			if (this != &rhs)
+			{
+				this->unbind();
+				surface_ = std::exchange(rhs.surface_, 0);
+				image_ = std::move(rhs.image_);
+			}
+			return *this;
+		}
+
 		/**
 		 *	@brief		Binds a texture memory as the surface resource.
 		 *	@param[in]	image - Shared pointer to the memory object.
@@ -92,18 +108,18 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns the binded texture memory.
-		Image1D<Type> image() const { return *std::static_pointer_cast<Image1D<Type>>(image_); }
-
 		//!	@brief		Binds a 1D texture memory object to the surface.
 		//!	@throw		ErrorCode - If CUDA cannot unbind or create the surface object.
 		void bind(const Image1D<Type> & image) { this->bind_image(std::make_shared<Image1D<Type>>(image)); }
 
-		//!	@brief		Converts to a device surface object for kernal access.
-		operator dev::Surf1D<Type>() { return image_ ? dev::Surf1D<Type>(surface_, image_->width()) : nullptr; }
+		//!	@brief		Returns the binded texture memory.
+		Image1D<Type> image() const { return image_ ? *std::static_pointer_cast<Image1D<Type>>(image_) : Image1D<Type>(); }
 
 		//!	@brief		Converts to a device surface object for kernal access (constant version).
-		operator dev::Surf1D<const Type>() const { return *this; }
+		operator dev::Surf1D<const Type>() const { return image_ ? dev::Surf1D<const Type>(surface_, image_->width()) : nullptr; }
+
+		//!	@brief		Converts to a device surface object for kernal access.
+		operator dev::Surf1D<Type>() { return image_ ? dev::Surf1D<Type>(surface_, image_->width()) : nullptr; }
 
 		//!	@brief		Returns read-only device accessor explicitly.
 		dev::Surf1D<const Type> accessor() const { return *this; }
@@ -130,18 +146,18 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns the binded texture memory.
-		Image2D<Type> image() const { return *std::static_pointer_cast<Image2D<Type>>(image_); }
-
 		//!	@brief		Binds a 2D texture memory object to the surface.
 		//!	@throw		ErrorCode - If CUDA cannot unbind or create the surface object.
 		void bind(const Image2D<Type> & image) { this->bind_image(std::make_shared<Image2D<Type>>(image)); }
 
-		//!	@brief		Converts to a device surface object for kernal access.
-		operator dev::Surf2D<Type>() { return image_ ? dev::Surf2D<Type>(surface_, image_->width(), this->image().height()) : nullptr; }
+		//!	@brief		Returns the binded texture memory.
+		Image2D<Type> image() const { return image_ ? *std::static_pointer_cast<Image2D<Type>>(image_) : Image2D<Type>(); }
 
 		//!	@brief		Converts to a device surface object for kernal access (constant version).
-		operator dev::Surf2D<const Type>() const { return *this; }
+		operator dev::Surf2D<const Type>() const { return image_ ? dev::Surf2D<const Type>(surface_, image_->width(), this->image().height()) : nullptr; }
+
+		//!	@brief		Converts to a device surface object for kernal access.
+		operator dev::Surf2D<Type>() { return image_ ? dev::Surf2D<Type>(surface_, image_->width(), this->image().height()) : nullptr; }
 
 		//!	@brief		Returns read-only device accessor explicitly.
 		dev::Surf2D<const Type> accessor() const { return *this; }
@@ -168,18 +184,18 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns the binded texture memory.
-		Image3D<Type> image() const { return *std::static_pointer_cast<Image3D<Type>>(image_); }
-
 		//!	@brief		Binds a 3D texture memory object to the surface.
 		//!	@throw		ErrorCode - If CUDA cannot unbind or create the surface object.
 		void bind(const Image3D<Type> & image) { this->bind_image(std::make_shared<Image3D<Type>>(image)); }
 
-		//!	@brief		Converts to a device surface object for kernal access.
-		operator dev::Surf3D<Type>() { return image_ ? dev::Surf3D<Type>(surface_, image_->width(), this->image().height(), this->image().depth()) : nullptr; }
+		//!	@brief		Returns the binded texture memory.
+		Image3D<Type> image() const { return image_ ? *std::static_pointer_cast<Image3D<Type>>(image_) : Image3D<Type>(); }
 
 		//!	@brief		Converts to a device surface object for kernal access (constant version).
-		operator dev::Surf3D<const Type>() const { return *this; }
+		operator dev::Surf3D<const Type>() const { return image_ ? dev::Surf3D<const Type>(surface_, image_->width(), this->image().height(), this->image().depth()) : nullptr; }
+
+		//!	@brief		Converts to a device surface object for kernal access.
+		operator dev::Surf3D<Type>() { return image_ ? dev::Surf3D<Type>(surface_, image_->width(), this->image().height(), this->image().depth()) : nullptr; }
 
 		//!	@brief		Returns read-only device accessor explicitly.
 		dev::Surf3D<const Type> accessor() const { return *this; }
@@ -206,18 +222,18 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns the binded texture memory.
-		Image1DLayered<Type> image() const { return *std::static_pointer_cast<Image1DLayered<Type>>(image_); }
-
 		//!	@brief		Binds a 1D layered texture memory object to the surface.
 		//!	@throw		ErrorCode - If CUDA cannot unbind or create the surface object.
 		void bind(const Image1DLayered<Type> & image) { this->bind_image(std::make_shared<Image1DLayered<Type>>(image)); }
 
-		//!	@brief		Converts to a device surface object for kernal access.
-		operator dev::Surf1DLayered<Type>() { return image_ ? dev::Surf1DLayered<Type>(surface_, image_->width(), this->image().num_layers()) : nullptr; }
+		//!	@brief		Returns the binded texture memory.
+		Image1DLayered<Type> image() const { return image_ ? *std::static_pointer_cast<Image1DLayered<Type>>(image_) : Image1DLayered<Type>(); }
 
 		//!	@brief		Converts to a device surface object for kernal access (constant version).
-		operator dev::Surf1DLayered<const Type>() const { return *this; }
+		operator dev::Surf1DLayered<const Type>() const { return image_ ? dev::Surf1DLayered<const Type>(surface_, image_->width(), this->image().num_layers()) : nullptr; }
+
+		//!	@brief		Converts to a device surface object for kernal access.
+		operator dev::Surf1DLayered<Type>() { return image_ ? dev::Surf1DLayered<Type>(surface_, image_->width(), this->image().num_layers()) : nullptr; }
 
 		//!	@brief		Returns read-only device accessor explicitly.
 		dev::Surf1DLayered<const Type> accessor() const { return *this; }
@@ -244,18 +260,18 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns the binded texture memory.
-		Image2DLayered<Type> image() const { return *std::static_pointer_cast<Image2DLayered<Type>>(image_); }
-
 		//!	@brief		Binds a 2D layered texture memory object to the surface.
 		//!	@throw		ErrorCode - If CUDA cannot unbind or create the surface object.
 		void bind(const Image2DLayered<Type> & image) { this->bind_image(std::make_shared<Image2DLayered<Type>>(image)); }
 
-		//!	@brief		Converts to a device surface object for kernal access.
-		operator dev::Surf2DLayered<Type>() { return image_ ? dev::Surf2DLayered<Type>(surface_, image_->width(), this->image().height(), this->image().num_layers()) : nullptr; }
+		//!	@brief		Returns the binded texture memory.
+		Image2DLayered<Type> image() const { return image_ ? *std::static_pointer_cast<Image2DLayered<Type>>(image_) : Image2DLayered<Type>(); }
 
 		//!	@brief		Converts to a device surface object for kernal access (constant version).
-		operator dev::Surf2DLayered<const Type>() const { return *this; }
+		operator dev::Surf2DLayered<const Type>() const { return image_ ? dev::Surf2DLayered<const Type>(surface_, image_->width(), this->image().height(), this->image().num_layers()) : nullptr; }
+
+		//!	@brief		Converts to a device surface object for kernal access.
+		operator dev::Surf2DLayered<Type>() { return image_ ? dev::Surf2DLayered<Type>(surface_, image_->width(), this->image().height(), this->image().num_layers()) : nullptr; }
 
 		//!	@brief		Returns read-only device accessor explicitly.
 		dev::Surf2DLayered<const Type> accessor() const { return *this; }
@@ -282,18 +298,18 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns shared pointer to the binded texture memory.
-		ImageCube<Type> image() const { return *std::static_pointer_cast<ImageCube<Type>>(image_); }
-
 		//!	@brief		Binds a cubemap texture memory object to the surface.
 		//!	@throw		ErrorCode - If CUDA cannot unbind or create the surface object.
 		void bind(const ImageCube<Type> & image) { this->bind_image(std::make_shared<ImageCube<Type>>(image)); }
 
-		//!	@brief		Converts to a device surface object for kernal access.
-		operator dev::SurfCube<Type>() { return image_ ? dev::SurfCube<Type>(surface_, image_->width()) : nullptr; }
+		//!	@brief		Returns shared pointer to the binded texture memory.
+		ImageCube<Type> image() const { return image_ ? *std::static_pointer_cast<ImageCube<Type>>(image_) : ImageCube<Type>(); }
 
 		//!	@brief		Converts to a device surface object for kernal access (constant version).
-		operator dev::SurfCube<const Type>() const { return *this; }
+		operator dev::SurfCube<const Type>() const { return image_ ? dev::SurfCube<const Type>(surface_, image_->width()) : nullptr; }
+
+		//!	@brief		Converts to a device surface object for kernal access.
+		operator dev::SurfCube<Type>() { return image_ ? dev::SurfCube<Type>(surface_, image_->width()) : nullptr; }
 
 		//!	@brief		Returns read-only device accessor explicitly.
 		dev::SurfCube<const Type> accessor() const { return *this; }
@@ -320,18 +336,18 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns shared pointer to the binded texture memory.
-		ImageCubeLayered<Type> image() const { return *std::static_pointer_cast<ImageCubeLayered<Type>>(image_); }
-
 		//!	@brief		Binds a layered cubemap texture memory object to the surface.
 		//!	@throw		ErrorCode - If CUDA cannot unbind or create the surface object.
 		void bind(const ImageCubeLayered<Type> & image) { this->bind_image(std::make_shared<ImageCubeLayered<Type>>(image)); }
 
-		//!	@brief		Converts to a device surface object for kernal access.
-		operator dev::SurfCubeLayered<Type>() { return image_ ? dev::SurfCubeLayered<Type>(surface_, image_->width(), this->image().num_layers()) : nullptr; }
+		//!	@brief		Returns shared pointer to the binded texture memory.
+		ImageCubeLayered<Type> image() const { return image_ ? *std::static_pointer_cast<ImageCubeLayered<Type>>(image_) : ImageCubeLayered<Type>(); }
 
 		//!	@brief		Converts to a device surface object for kernal access (constant version).
-		operator dev::SurfCubeLayered<const Type>() const { return *this; }
+		operator dev::SurfCubeLayered<const Type>() const { return image_ ? dev::SurfCubeLayered<const Type>(surface_, image_->width(), this->image().num_layers()) : nullptr; }
+
+		//!	@brief		Converts to a device surface object for kernal access.
+		operator dev::SurfCubeLayered<Type>() { return image_ ? dev::SurfCubeLayered<Type>(surface_, image_->width(), this->image().num_layers()) : nullptr; }
 
 		//!	@brief		Returns read-only device accessor explicitly.
 		dev::SurfCubeLayered<const Type> accessor() const { return *this; }

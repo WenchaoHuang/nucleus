@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -34,9 +34,9 @@ namespace NS_NAMESPACE
 	/**
 	 *	@brief		Computes the ceiling of integer division (x/y)
 	 *	@example	stream.launch(kernel, ns::ceil_div(count, 256), 256)(...);
-	 *	@note		Safe for unsigned integer arithmetic.
+	 *	@note		The divisor must be nonzero and the result must fit a CUDA grid dimension.
 	 */
-	constexpr uint32_t ceil_div(size_t x, size_t y) { return static_cast<uint32_t>((x + y - 1) / y); }
+	constexpr uint32_t ceil_div(size_t x, size_t y) { return static_cast<uint32_t>(x / y + (x % y != 0)); }
 
 
 	/**
@@ -45,7 +45,12 @@ namespace NS_NAMESPACE
 	 *	@note		Useful for memory alignment, thread/block sizing, or buffer strides.
 	 *				Alignment must be a non-zero positive integer.
 	 */
-	constexpr size_t align_up(size_t x, size_t alignment) { return ceil_div(x, alignment) * alignment; }
+	constexpr size_t align_up(size_t x, size_t alignment)
+	{
+		const size_t remainder = x % alignment;
+
+		return remainder ? x + (alignment - remainder) : x;
+	}
 
 
 	/**
@@ -58,7 +63,7 @@ namespace NS_NAMESPACE
 	 */
 	template<typename Type> constexpr size_t aligned_end_offset(size_t offset, size_t count)
 	{
-		return align_up(offset, alignof(Type)) + sizeof(Type) * count;
+		return count ? align_up(offset, alignof(Type)) + sizeof(Type) * count : offset;
 	}
 
 

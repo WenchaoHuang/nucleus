@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -27,7 +27,7 @@
 #include "allocator.h"
 #include "image_cube.h"
 
-#include <cmath>
+#include <bit>
 #include <algorithm>
 #include <cuda_runtime_api.h>
 
@@ -41,6 +41,12 @@ NS_USING_NAMESPACE
 static inline Extent make_extent(size_t width, size_t height, size_t depth)
 {
 	return Extent{ static_cast<unsigned int>(width), static_cast<unsigned int>(height), static_cast<unsigned int>(depth) };
+}
+
+//!	@brief		Calculates the number of mipmap levels based on the size of the image.
+static inline unsigned int mip_levels(unsigned int num_levels, size_t size)
+{
+	return std::clamp(num_levels, 1u, static_cast<unsigned int>(std::bit_width(size)));
 }
 
 /*********************************************************************************
@@ -82,11 +88,11 @@ public:
 		: handle(allocator->allocate_mipmap_texture_memory(format, extent.width, extent.height, extent.depth, num_levels, flags | cudaArraySurfaceLoadStore)),
 		allocator(allocator), format(format), extent(extent)
 	{
+		auto image_lod = std::get<cudaMipmappedArray_t>(handle);
+
 		try
 		{
 			this->mipmaps.resize(num_levels);
-
-			auto image_lod = std::get<cudaMipmappedArray_t>(handle);
 
 			for (unsigned int i = 0; i < num_levels; i++)
 			{
@@ -114,7 +120,7 @@ public:
 		}
 		catch (...)
 		{
-			allocator->deallocate_mipmap_texture_memory(std::get<cudaMipmappedArray_t>(handle));
+			allocator->deallocate_mipmap_texture_memory(image_lod);
 
 			throw;
 		}
@@ -220,14 +226,14 @@ Image1DLayered<void>::Image1DLayered(std::shared_ptr<DeviceAllocator> allocator,
 
 
 Image1DLod<void>::Image1DLod(std::shared_ptr<DeviceAllocator> allocator, Format format, size_t width, unsigned int num_levels)
-	: ImageLod(allocator, format, make_extent(width, 0, 0), std::clamp(num_levels, 1u, 1u + static_cast<unsigned int>(std::floor(std::log2(width)))), cudaArrayDefault)
+	: ImageLod(allocator, format, make_extent(width, 0, 0), mip_levels(num_levels, width), cudaArrayDefault)
 {
 	NS_ASSERT(width > 0);
 }
 
 
 Image1DLayeredLod<void>::Image1DLayeredLod(std::shared_ptr<DeviceAllocator> allocator, Format format, size_t width, size_t num_layers, unsigned int num_levels)
-	: ImageLod(std::move(allocator), format, make_extent(width, 0, std::max<size_t>(1, num_layers)), std::clamp(num_levels, 1u, 1u + static_cast<uint32_t>(std::floor(std::log2(width)))), cudaArrayLayered)
+	: ImageLod(std::move(allocator), format, make_extent(width, 0, std::max<size_t>(1, num_layers)), mip_levels(num_levels, width), cudaArrayLayered)
 {
 	NS_ASSERT(width > 0);
 }
@@ -256,14 +262,14 @@ Image2DLayered<void>::Image2DLayered(std::shared_ptr<DeviceAllocator> allocator,
 
 
 Image2DLod<void>::Image2DLod(std::shared_ptr<DeviceAllocator> allocator, Format format, size_t width, size_t height, unsigned int num_levels)
-	: ImageLod(std::move(allocator), format, make_extent(width, height, 0), std::clamp(num_levels, 1u, 1u + static_cast<uint32_t>(std::floor(std::log2(std::max(width, height))))), cudaArrayDefault)
+	: ImageLod(std::move(allocator), format, make_extent(width, height, 0), mip_levels(num_levels, std::max(width, height)), cudaArrayDefault)
 {
 	NS_ASSERT(width * height > 0);
 }
 
 
 Image2DLayeredLod<void>::Image2DLayeredLod(std::shared_ptr<DeviceAllocator> allocator, Format format, size_t width, size_t height, size_t num_layers, unsigned int num_levels)
-	: ImageLod(std::move(allocator), format, make_extent(width, height, std::max<size_t>(1, num_layers)), std::clamp(num_levels, 1u, 1u + static_cast<uint32_t>(std::floor(std::log2(std::max(width, height))))), cudaArrayLayered)
+	: ImageLod(std::move(allocator), format, make_extent(width, height, std::max<size_t>(1, num_layers)), mip_levels(num_levels, std::max(width, height)), cudaArrayLayered)
 {
 	NS_ASSERT(width * height > 0);
 }
@@ -283,7 +289,7 @@ Image3D<void>::Image3D(std::shared_ptr<DeviceAllocator> allocator, Format format
 
 
 Image3DLod<void>::Image3DLod(std::shared_ptr<DeviceAllocator> allocator, Format format, size_t width, size_t height, size_t depth, unsigned int num_levels)
-	: ImageLod(std::move(allocator), format, make_extent(width, height, depth), std::clamp(num_levels, 1u, 1u + static_cast<uint32_t>(std::floor(std::log2(std::max(std::max(width, height), depth))))), cudaArrayDefault)
+	: ImageLod(std::move(allocator), format, make_extent(width, height, depth), mip_levels(num_levels, std::max({ width, height, depth })), cudaArrayDefault)
 {
 	NS_ASSERT(width * height * depth > 0);
 }
@@ -315,14 +321,14 @@ ImageCubeLayered<void>::ImageCubeLayered(std::shared_ptr<DeviceAllocator> alloca
 
 
 ImageCubeLod<void>::ImageCubeLod(std::shared_ptr<DeviceAllocator> allocator, Format format, size_t width, unsigned int num_levels)
-	: ImageLod(std::move(allocator), format, make_extent(width, width, 6), std::clamp(num_levels, 1u, 1u + static_cast<uint32_t>(std::floor(std::log2(width)))), cudaArrayCubemap)
+	: ImageLod(std::move(allocator), format, make_extent(width, width, 6), mip_levels(num_levels, width), cudaArrayCubemap)
 {
 	NS_ASSERT(width > 0);
 }
 
 
 ImageCubeLayeredLod<void>::ImageCubeLayeredLod(std::shared_ptr<DeviceAllocator> allocator, Format format, size_t width, size_t num_layers, unsigned int num_levels)
-	: ImageLod(std::move(allocator), format, make_extent(width, width, 6 * std::max<size_t>(1, num_layers)), std::clamp(num_levels, 1u, 1u + static_cast<uint32_t>(std::floor(std::log2(width)))), cudaArrayCubemap | cudaArrayLayered)
+	: ImageLod(std::move(allocator), format, make_extent(width, width, 6 * std::max<size_t>(1, num_layers)), mip_levels(num_levels, width), cudaArrayCubemap | cudaArrayLayered)
 {
 	NS_ASSERT(width > 0);
 }

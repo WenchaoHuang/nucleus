@@ -23,6 +23,8 @@
 #include "image.h"
 #include "logger.h"
 #include "texture.h"
+#include "allocator.h"
+#include "device.h"
 #include "image_cube.h"
 #include <cuda_runtime_api.h>
 
@@ -49,7 +51,7 @@ TextureBase::TextureBase(std::shared_ptr<ImageBase> source_image, Sampler sample
 	auto image = std::dynamic_pointer_cast<Image>(source_image);
 	auto image_lod = std::dynamic_pointer_cast<ImageLod>(source_image);
 
-	NS_ASSERT(image || image_lod);
+	source_image->allocator()->device()->set_current();
 	{
 		cudaResourceDesc res_desc = {};
 

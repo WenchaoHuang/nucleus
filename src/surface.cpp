@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -22,7 +22,9 @@
 
 #include "image.h"
 #include "logger.h"
+#include "device.h"
 #include "surface.h"
+#include "allocator.h"
 #include <cuda_runtime_api.h>
 
 NS_USING_NAMESPACE
@@ -39,20 +41,24 @@ Surface::Surface() : surface_(0)
 
 void Surface::bind_image(std::shared_ptr<Image> image)
 {
-	this->unbind();
+	image->allocator()->device()->set_current();
 
 	cudaResourceDesc res_desc = {};
 	res_desc.resType = cudaResourceTypeArray;
 	res_desc.res.array.array = image->handle();
 
-	cudaError_t err = cudaCreateSurfaceObject(&surface_, &res_desc);
+	cudaSurfaceObject_t surface = 0;
+	cudaError_t err = cudaCreateSurfaceObject(&surface, &res_desc);
 
 	if (err != cudaSuccess)
 	{
 		throw static_cast<ErrorCode>(err);
 	}
 	
-	image_ = image;
+	this->unbind();
+
+	image_ = std::move(image);
+	surface_ = surface;
 }
 
 
@@ -60,6 +66,8 @@ void Surface::unbind()
 {
 	if (surface_ != 0)
 	{
+		image_->allocator()->device()->set_current();
+
 		cudaError_t err = cudaDestroySurfaceObject(surface_);
 
 		if (err != cudaSuccess)

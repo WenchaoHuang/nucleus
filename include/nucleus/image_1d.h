@@ -251,7 +251,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Return the specified level.
-		Image1D<void> level(size_t i) const { return Image1D<void>(mipmaps_[i]); }
+		Image1D<void> level(size_t i) const { return Image1D<void>(ImageLod::level(i)); }
 	};
 
 	/*****************************************************************************
@@ -293,7 +293,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Return the specified level.
-		Image1D<Type> level(size_t i) const { return Image1D<Type>(mipmaps_[i]); }
+		Image1D<Type> level(size_t i) const { return Image1D<Type>(ImageLod::level(i)); }
 
 		//!	@brief		Returns the texel format of the image at compile time.
 		static constexpr Format format() { return FormatOf<Type>::value; }
@@ -342,7 +342,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Return the specified level.
-		Image1DLayered<void> level(size_t i) const { return Image1DLayered<void>(mipmaps_[i]); }
+		Image1DLayered<void> level(size_t i) const { return Image1DLayered<void>(ImageLod::level(i)); }
 
 		//!	@brief		Returns the number of layers.
 		uint32_t num_layers() const { return extent_.depth; }
@@ -389,7 +389,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Return the specified level.
-		Image1DLayered<Type> level(size_t i) const { return Image1DLayered<Type>(mipmaps_[i]); }
+		Image1DLayered<Type> level(size_t i) const { return Image1DLayered<Type>(ImageLod::level(i)); }
 
 		//!	@brief		Returns the texel format of the image at compile time.
 		static constexpr Format format() { return FormatOf<Type>::value; }
