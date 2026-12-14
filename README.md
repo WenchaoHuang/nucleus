@@ -310,12 +310,15 @@ bool done = stream.is_idle();
 
 ### `ns::Array<T>` / `ns::Array2D<T>` / `ns::Array3D<T>`
 
-RAII wrappers for typed memory. `Array<T>` owns its allocation and exposes its pointer, element count, and byte size. It converts to a dynamic `dev::Span<T>` or `dev::Span<const T>` like `std::vector` converts to dynamic `std::span`. Construct fixed-extent spans explicitly. `Array2D<T>` and `Array3D<T>` inherit from `dev::Span2D<T>` and `dev::Span3D<T>`, respectively.
+Each array owns its allocation and converts implicitly to a matching device view. `Array<T>` converts to a dynamic `dev::Span<T>`, `Array2D<T>` to `dev::Span2D<T>`, and `Array3D<T>` to `dev::Span3D<T>`. Const arrays provide read-only views. Construct fixed-extent spans explicitly.
 
 ```cpp
 ns::Array<float>   a1(allocator, width);
 ns::Array2D<float> a2(allocator, width, height);
 ns::Array3D<float> a3(allocator, width, height, depth);
+
+dev::Span2D<float>       output = a2;
+dev::Span3D<const float> input  = a3;
 
 a1.size();            // element count
 a2.width(); a2.height();

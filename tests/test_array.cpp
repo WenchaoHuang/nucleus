@@ -65,6 +65,21 @@ void test_array()
 	ns::Array3D<float> array5(allocator, 100, 100, 100);
 	ns::Array3D<float> array55 = std::move(array5);
 
+	static_assert(!std::is_base_of_v<dev::Span2D<float>, ns::Array2D<float>>);
+	static_assert(!std::is_base_of_v<dev::Span3D<float>, ns::Array3D<float>>);
+	static_assert(std::is_convertible_v<ns::Array2D<float> &, dev::Span2D<float>>);
+	static_assert(std::is_convertible_v<ns::Array3D<float> &, dev::Span3D<float>>);
+	static_assert(std::is_convertible_v<const ns::Array2D<float> &, dev::Span2D<const float>>);
+	static_assert(std::is_convertible_v<const ns::Array3D<float> &, dev::Span3D<const float>>);
+	static_assert(!std::is_constructible_v<dev::Span2D<float>, const ns::Array2D<float> &>);
+	static_assert(!std::is_constructible_v<dev::Span3D<float>, const ns::Array3D<float> &>);
+	static_assert(!std::is_constructible_v<dev::Span2D<float>, ns::Array2D<float> &&>);
+	static_assert(!std::is_constructible_v<dev::Span3D<float>, ns::Array3D<float> &&>);
+	static_assert(std::is_same_v<decltype(array3.span()), dev::Span2D<float>>);
+	static_assert(std::is_same_v<decltype(std::as_const(array3).span()), dev::Span2D<const float>>);
+	static_assert(std::is_same_v<decltype(array5.span()), dev::Span3D<float>>);
+	static_assert(std::is_same_v<decltype(std::as_const(array5).span()), dev::Span3D<const float>>);
+
 	ns::Array<int>	 array1Default(100);
 	ns::Array2D<int> array2Default(100, 100);
 	ns::Array3D<int> array3Default(100, 100, 100);
@@ -100,7 +115,7 @@ void test_array()
 
 	if (!array33.empty())
 	{
-		float * data = &array33[0][2];
+		assert(&array33[0][2] == array33.data() + 2);
 
 		assert(array33.size() == 100 * 100);
 		assert(array33.bytes() == 100 * 100 * sizeof(float));
@@ -122,7 +137,7 @@ void test_array()
 
 	if (!array55.empty())
 	{
-		float * data = &array55[0][0][0];
+		assert(&array55[0][0][0] == array55.data());
 
 		assert(array55.size() == 100 * 100 * 100);
 		assert(array55.bytes() == 100 * 100 * 100 * sizeof(float));
@@ -148,8 +163,24 @@ void test_array()
 	assert(array5.empty() && array5.size() == 0);
 	array2.resize(allocator, 3, 2);
 	array4.resize(allocator, 5, 3, 2);
-	auto plane = array2.span();
-	auto volume = array4.span();
+
+	dev::Span2D<float> plane = array2;
+	dev::Span3D<float> volume = array4;
+	const dev::Span2D<const float> input2 = std::as_const(array2);
+	const dev::Span3D<const float> input3 = std::as_const(array4);
+
+	static_assert(std::is_same_v<decltype(std::as_const(array2).data()), const float *>);
+	static_assert(std::is_same_v<decltype(std::as_const(array4).data()), const float *>);
+	static_assert(std::is_same_v<decltype(std::as_const(array2)[0][0]), const float &>);
+	static_assert(std::is_same_v<decltype(std::as_const(array4)[0][0][0]), const float &>);
+	assert(input2.data() == plane.data() && input2.size_bytes() == array2.size_bytes());
+	assert(input3.data() == volume.data() && input3.size_bytes() == array4.size_bytes());
+	assert(array2.extent(0) == 2 && array2.stride(0) == 3);
+	assert(array4.extent(0) == 2 && array4.stride(0) == 15);
+	assert(&array2(1, 2) == &input2[1][2] && &array2(1, 2) == array2.data() + 5);
+	assert(&array4(1, 2, 4) == &input3[1][2][4] && &array4(1, 2, 4) == array4.data() + 29);
+
+	test(array11, array2, array4);
 
 	array33 = std::move(array2);
 	array55 = std::move(array4);
@@ -170,5 +201,6 @@ void test_array()
 	assert(array2.empty() && array2.size() == 0);
 	assert(array4.empty() && array4.size() == 0);
 
-	test(array11, array33, array55);
+	assert(array2.width() == 0 && array2.height() == 0);
+	assert(array4.width() == 0 && array4.height() == 0 && array4.depth() == 0);
 }

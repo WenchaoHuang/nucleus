@@ -34,27 +34,34 @@ namespace NS_NAMESPACE
 	*****************************************************************************/
 
 	/**
-	 *	@brief		A 3D array template that provides device-accessible memory management.
+	 *	@brief		Owns a packed 3D array in row-major order.
+	 *	@tparam		Type - Element type.
+	 *	@note		Each dimension must fit in `uint32_t`. Device views borrow the
+	 *				allocation and retain the shape they had when created.
 	 */
-	template<typename Type> class Array3D : public dev::Span3D<Type>
+	template<typename Type> class Array3D
 	{
 		NS_NONCOPYABLE(Array3D)
 
-		using _Base = dev::Span3D<Type>;
+	public:
+
+		using size_type = size_t;
+		using element_type = Type;
+		using extents_type = dev::DExtents<uint32_t, 3>;
 
 	public:
 
-		//!	@brief		Construct an empty array.
+		//!	@brief		Constructs an empty array.
 		Array3D() noexcept = default;
 
 		//!	@brief		Allocates a 3D array with specified dimensions using the default allocator.
 		explicit Array3D(size_t width, size_t height, size_t depth) : Array3D(Runtime::default_allocator(), width, height, depth) {}
 
-		//!	@brief		Constructs and allocates a 2D array with specified dimensions.
-		explicit Array3D(std::shared_ptr<Allocator> allocator, size_t width, size_t height, size_t depth) : Array3D() { this->resize(std::move(allocator), width, height, depth); }
+		//!	@brief		Constructs and allocates a 3D array with specified dimensions.
+		explicit Array3D(std::shared_ptr<Allocator> allocator, size_t width, size_t height, size_t depth) { this->resize(std::move(allocator), width, height, depth); }
 
-		//!	@brief		Move constructor. Transfers ownership from another array.
-		Array3D(Array3D && rhs) noexcept : _Base(std::exchange(static_cast<_Base &>(rhs), nullptr)), array_(std::move(rhs.array_)) {}
+		//!	@brief		Transfers the allocation and shape, leaving the source empty.
+		Array3D(Array3D && rhs) noexcept : array_(std::move(rhs.array_)), extents_(std::exchange(rhs.extents_, {})) {}
 
 	public:
 
@@ -70,15 +77,14 @@ namespace NS_NAMESPACE
 		{
 			NS_ASSERT_LOG_IF(allocator == nullptr, "Empty allocator!");
 
-			if ((this->allocator() != allocator) || (this->size() != width * height * depth))
-				array_ = Array<Type>(std::move(allocator), width * height * depth);
+			array_.reallocate(std::move(allocator), width * height * depth);
 
-			_Base::operator=(dev::MDSpan(array_.data(), depth, height, width));
+			extents_ = extents_type(depth, height, width);
 		}
 
 
 		/**
-		 *	@brief		Resizes the array maintaining default allocator.
+		 *	@brief		Resizes the array using the default allocator.
 		 *	@param[in]	width - New column count.
 		 *	@param[in]	height - New row count.
 		 *	@param[in]	depth - New layer count.
@@ -88,15 +94,15 @@ namespace NS_NAMESPACE
 			auto allocator = Runtime::default_allocator();
 
 			NS_ASSERT_LOG_IF(!allocator, "No default allocator!");
-			
-			this->resize(allocator, width, height, depth);
+
+			this->resize(std::move(allocator), width, height, depth);
 		}
 
 
 		/**
 		 *	@brief		Changes array dimensions without reallocation.
-		 *	@param[in]	width - New column count
-		 *	@param[in]	height - New row count
+		 *	@param[in]	width - New column count.
+		 *	@param[in]	height - New row count.
 		 *	@param[in]	depth - New layer count.
 		 */
 		void reshape(size_t width, size_t height, size_t depth)
@@ -104,54 +110,46 @@ namespace NS_NAMESPACE
 			NS_ASSERT_LOG_IF(this->size() != width * height * depth, "Size mismatch!");
 
 			if (this->size() == width * height * depth)
-				_Base::operator=(dev::MDSpan(array_.data(), depth, height, width));
-		}
-
-
-		/**
-		 *	@brief		Gets the allocator associated with.
-		 */
-		const std::shared_ptr<Allocator> & allocator() const
-		{
-			return array_.allocator();
-		}
-
-
-		/**
-		 *	@brief		Releases the ownership of the internal array and returns it.
-		 *	@note		After this call, the Array3D will be in an empty state.
-		 */
-		Array<Type> release_array()
-		{
-			_Base::operator=(nullptr);
-
-			return std::exchange(array_, Array<Type>());
-		}
-
-
-		/**
-		 *	@brief		Move assignment operator.
-		 */
-		void operator=(Array3D && rhs) noexcept
-		{
-			if (this != &rhs)
 			{
-				_Base::operator=(std::exchange(static_cast<_Base &>(rhs), nullptr));
-
-				array_ = std::move(rhs.array_);
+				extents_ = extents_type(depth, height, width);
 			}
 		}
 
 
+		/**
+		 *	@brief		Transfers the allocation to a flat array and resets all dimensions.
+		 */
+		Array<Type> release_array() noexcept
+		{
+			extents_ = {};
+
+			return std::move(array_);
+		}
+
 
 		/**
-		 *	@brief		Swaps the contents.
+		 *	@brief		Transfers the allocation and shape, leaving the source empty.
+		 */
+		Array3D & operator=(Array3D && rhs) noexcept
+		{
+			if (this != &rhs)
+			{
+				array_ = std::move(rhs.array_);
+
+				extents_ = std::exchange(rhs.extents_, {});
+			}
+			return *this;
+		}
+
+
+		/**
+		 *	@brief		Swaps the allocations and shapes of two arrays.
 		 */
 		void swap(Array3D & rhs) noexcept
 		{
-			std::swap(static_cast<_Base &>(*this), static_cast<_Base &>(rhs));
-
 			array_.swap(rhs.array_);
+
+			std::swap(extents_, rhs.extents_);
 		}
 
 
@@ -160,43 +158,97 @@ namespace NS_NAMESPACE
 		 */
 		void clear() noexcept
 		{
-			_Base::operator=(nullptr);
+			array_.release();
 
-			array_ = Array<Type>();
+			extents_ = {};
 		}
 
-
-		//!	@brief		Returns a writable span over the current 3D allocation.
-		dev::Span3D<Type> span() noexcept { return *this; }
-
-		//!	@brief		Returns a read-only span over the current 3D allocation.
-		dev::Span3D<const Type> cspan() const noexcept { return *this; }
+	public:	// Views.
 
 		//!	@brief		Returns a read-only span when accessed through a const array.
 		dev::Span3D<const Type> span() const noexcept { return this->cspan(); }
+
+		//!	@brief		Returns a writable span over the current 3D allocation.
+		dev::Span3D<Type> span() noexcept { return dev::Span3D<Type>(array_.data(), width(), height(), depth()); }
+
+		//!	@brief		Returns a read-only span over the current 3D allocation.
+		dev::Span3D<const Type> cspan() const noexcept { return dev::Span3D<const Type>(array_.data(), width(), height(), depth()); }
 
 
 		/**
 		 *	@brief		Returns a read-only row-major view indexed by `(z, y, x)`.
 		 *	@note		The view borrows the allocation and retains the current shape.
 		 */
-		dev::MDSpan<const Type, dev::DExtents<size_t, 3>> mdspan() const noexcept
-		{
-			return *this;
-		}
+		dev::MDSpan<const Type, dev::DExtents<size_t, 3>> mdspan() const noexcept { return this->cspan(); }
 
 
 		/**
 		 *	@brief		Returns a writable row-major view indexed by `(z, y, x)`.
 		 *	@note		The view borrows the allocation and retains the current shape.
 		 */
-		dev::MDSpan<Type, dev::DExtents<size_t, 3>> mdspan() noexcept
-		{
-			return *this;
-		}
+		dev::MDSpan<Type, dev::DExtents<size_t, 3>> mdspan() noexcept { return this->span(); }
+
+	public:	// Observers.
+
+		//!	@brief		Checks if the array is empty.
+		bool empty() const noexcept { return array_.empty(); }
+
+		//!	@brief		Returns the number of elements.
+		size_type size() const noexcept { return array_.size(); }
+
+		//!	@brief		Returns the byte count used for packed transfers.
+		size_type bytes() const noexcept { return this->size_bytes(); }
+
+		//!	@brief		Returns the size of the allocation in bytes.
+		size_type size_bytes() const noexcept { return array_.size_bytes(); }
+
+		//!	@brief		Returns the row pitch in bytes.
+		size_type pitch() const noexcept { return sizeof(Type) * this->width(); }
+
+		//!	@brief		Returns the number of elements in each row.
+		uint32_t width() const noexcept { return extents_.extent(2); }
+
+		//!	@brief		Returns the number of rows in each plane.
+		uint32_t height() const noexcept { return extents_.extent(1); }
+
+		//!	@brief		Returns the number of planes.
+		uint32_t depth() const noexcept { return extents_.extent(0); }
+
+		//!	@brief		Returns the shape in `(z, y, x)` order.
+		const extents_type & extents() const noexcept { return extents_; }
+
+		//!	@brief		Returns the size of dimension \p dim.
+		size_type extent(size_t dim) const noexcept { return extents_.extent(dim); }
+
+		//!	@brief		Returns the stride of dimension \p dim in elements.
+		size_type stride(size_t dim) const noexcept { return this->cspan().stride(dim); }
+
+		//!	@brief		Returns the allocator associated with the storage.
+		const std::shared_ptr<Allocator> & allocator() const noexcept { return array_.allocator(); }
+
+		//!	@brief		Returns a constant pointer to the underlying memory.
+		const Type * data() const noexcept { return array_.data(); }
+
+		//!	@brief		Returns a mutable pointer to the underlying memory.
+		Type * data() noexcept { return array_.data(); }
+
+	public:	// Element access.
+
+		//!	@brief		Returns a writable view of plane \p z.
+		dev::Span2D<Type> operator[](size_t z) noexcept { return this->span()[z]; }
+
+		//!	@brief		Returns a read-only view of plane \p z.
+		dev::Span2D<const Type> operator[](size_t z) const noexcept { return this->cspan()[z]; }
+
+		//!	@brief		Returns a const reference to the element at `(z, y, x)`.
+		const Type & operator()(size_t z, size_t y, size_t x) const noexcept { return this->cspan()(z, y, x); }
+
+		//!	@brief		Returns a mutable reference to the element at `(z, y, x)`.
+		Type & operator()(size_t z, size_t y, size_t x) noexcept { return this->span()(z, y, x); }
 
 	private:
 
-		Array<Type>		array_;
+		Array<Type>			array_;
+		extents_type		extents_;
 	};
 }

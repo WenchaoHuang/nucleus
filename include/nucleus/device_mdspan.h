@@ -921,6 +921,13 @@ namespace NS_NAMESPACE::dev
 		//!	@brief		Views a packed 2D allocation without taking ownership.
 		NS_CUDA_CALLABLE constexpr Span2D(Type * data, uint32_t width, uint32_t height) noexcept : _Base(data, height, width) {}
 
+		//!	@brief		Borrows the storage and current shape of a writable 2D array.
+		Span2D(Array2D<Type> & arr) noexcept : Span2D(arr.data(), arr.width(), arr.height()) {}
+
+		//!	@brief		Borrows a 2D array for read-only access.
+		Span2D(const Array2D<std::remove_const_t<Type>> & arr) noexcept
+			requires(std::is_const_v<Type>) : Span2D(arr.data(), arr.width(), arr.height()) {}
+
 		//!	@brief		Views a compatible packed 2D span, preserving the element qualifications.
 		template<typename Other, typename Shape> NS_CUDA_CALLABLE constexpr Span2D(const MDSpan<Other, Shape> & rhs) noexcept
 			requires(Shape::rank() == 2 && std::is_convertible_v<Other(*)[], Type(*)[]>) : _Base(rhs.data_handle(), rhs.extent(0), rhs.extent(1)) {}
@@ -969,6 +976,13 @@ namespace NS_NAMESPACE::dev
 
 		//!	@brief		Views a packed 3D allocation without taking ownership.
 		NS_CUDA_CALLABLE constexpr Span3D(Type * data, uint32_t width, uint32_t height, uint32_t depth) noexcept : _Base(data, depth, height, width) {}
+
+		//!	@brief		Borrows the storage and current shape of a writable 3D array.
+		Span3D(Array3D<Type> & arr) noexcept : Span3D(arr.data(), arr.width(), arr.height(), arr.depth()) {}
+
+		//!	@brief		Borrows a 3D array for read-only access.
+		Span3D(const Array3D<std::remove_const_t<Type>> & arr) noexcept
+			requires(std::is_const_v<Type>) : Span3D(arr.data(), arr.width(), arr.height(), arr.depth()) {}
 
 		//!	@brief		Views a compatible packed 3D span, preserving the element qualifications.
 		template<typename Other, typename Shape> NS_CUDA_CALLABLE constexpr Span3D(const MDSpan<Other, Shape> & rhs) noexcept

@@ -203,7 +203,7 @@ void test_dev_span_nd()
 	int result[15]{};
 	int layers[30]{};
 
-	stream.launch(test_dev_span_nd_kernel, 1, dim3(5, 3))(volume.span(), output.span());
+	stream.launch(test_dev_span_nd_kernel, 1, dim3(5, 3))(volume, output);
 	stream.memcpy(layers, volume.data(), 30);
 	stream.memcpy(result, output.data(), 15).sync();
 
