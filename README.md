@@ -41,6 +41,7 @@ For OptiX ray tracing, see the companion [Gluon](https://github.com/WenchaoHuang
 - Texture and surface objects with full dimensionality support (1-D/2-D/3-D, cubemap, layered, mipmapped)
 - Kernel-launch helpers: `ns::ceil_div`, `ns::align_up`, `CUDA_for` / `NS_BOUNDS_CHECK` bounds-check macros
 - `ns::Span<T>` — host-only compatibility patch that backports the C++26 `std::span` initializer-list behavior to C++20, including const views
+- Multidimensional device views (`ns::dev::MDSpan`) with static or dynamic extents and configurable strides
 - Logger (`ns::Logger`) for structured diagnostic messages
 
 ## Prerequisites
@@ -395,6 +396,24 @@ __global__ void kernel(ns::dev::Span<int> values)
 
 Use `ns::as_writable_bytes()` only with mutable, non-volatile spans. `ns::as_bytes()` provides a read-only byte view for non-volatile spans.
 
+### `ns::dev::MDSpan`
+
+Use `<nucleus/device_mdspan.h>` to pass multidimensional views to CUDA kernels. `Array2D::mdspan()` uses `(y, x)` order and `Array3D::mdspan()` uses `(z, y, x)`. A const array returns a view of const elements. The view borrows the allocation and keeps its original shape after a reshape.
+
+```cu
+using Shape = dev::DExtents<size_t, 2>;
+
+__global__ void scale(dev::MDSpan<float, Shape> values)
+{
+	CUDA_for(i, values.size());
+	values(i / values.extent(1), i % values.extent(1)) *= 2.0f;
+}
+```
+
+Pass `array.mdspan()` to `scale` and keep the allocation alive until the kernel completes. Use `dev::Extents<size_t, ns::dynamic_extent, 3>` for a runtime row count and three fixed columns.
+
+The default `dev::LayoutRight` makes the last index contiguous. `dev::LayoutLeft` makes the first index contiguous. For pitched storage, supply strides in elements to `dev::LayoutStride`. A two-row, three-column view with strides `{ 5, 1 }` has six logical elements (`size()`) and spans eight storage locations (`mapping().required_span_size()`).
+
 ### `dev::Ptr<T>` — Typed Device Pointer
 
 A lightweight, typed wrapper for a device pointer that carries array bounds. It is both host- and device-callable and supports optional runtime bounds checking.
@@ -530,6 +549,7 @@ Nucleus/
 │   ├── allocator.h         # ns::Allocator, DeviceAllocator, HostAllocator
 │   ├── span.h              # ns::Span<T> (C++26 std::span compatibility patch)
 │   ├── device_span.h       # ns::dev::Span<T> (device-side contiguous view)
+│   ├── device_mdspan.h     # ns::dev::MDSpan (multidimensional device view)
 │   ├── scratch_arena.h     # ns::ScratchArena (reusable temporary memory)
 │   ├── array.h          	# ns::Array<T>
 │   ├── array_2d.h          # ns::Array2D<T>

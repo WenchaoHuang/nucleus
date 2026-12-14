@@ -25,6 +25,7 @@
 #include "array.h"
 #include "logger.h"
 #include "runtime.h"
+#include "device_mdspan.h"
 #include "device_pointer.h"
 
 namespace NS_NAMESPACE
@@ -205,6 +206,26 @@ namespace NS_NAMESPACE
 		 *	@note		Provides an explicit method to get device pointer.
 		 */
 		dev::Ptr2<Type> ptr() { return *this; }
+
+
+		/**
+		 *	@brief		Returns a read-only row-major view indexed by `(y, x)`.
+		 *	@note		The view borrows the allocation and retains the current shape.
+		 */
+		dev::MDSpan<const Type, dev::DExtents<size_t, 2>> mdspan() const noexcept
+		{
+			return dev::MDSpan<const Type, dev::DExtents<size_t, 2>>(this->data(), this->height(), this->width());
+		}
+
+
+		/**
+		 *	@brief		Returns a writable row-major view indexed by `(y, x)`.
+		 *	@note		The view borrows the allocation and retains the current shape.
+		 */
+		dev::MDSpan<Type, dev::DExtents<size_t, 2>> mdspan() noexcept
+		{
+			return dev::MDSpan<Type, dev::DExtents<size_t, 2>>(this->data(), this->height(), this->width());
+		}
 
 	private:
 
