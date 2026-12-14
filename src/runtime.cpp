@@ -87,7 +87,7 @@ Runtime::Runtime()
 
 			if (i == 0)
 			{
-				default_alloc_ = cuda_devices_[0]->default_allocator();
+				default_alloc_.store(cuda_devices_[0]->default_allocator());
 			}
 		}
 	}

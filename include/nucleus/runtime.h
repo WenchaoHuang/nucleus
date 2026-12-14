@@ -23,7 +23,9 @@
 
 #include "fwd.h"
 #include "version.h"
+#include <utility>
 #include <vector>
+#include <atomic>
 
 namespace NS_NAMESPACE
 {
@@ -116,22 +118,25 @@ namespace NS_NAMESPACE
 		 *	@brief		Retain the current default device allocator.
 		 *	@note		The default device allocator is used for allocating device memory when no allocator is specified.
 		 *	@note		The default device allocator is initialized to the default allocator of the first device.
+		 *	@note		The returned shared pointer keeps the allocator alive even if another thread replaces it.
 		 *	@throw		ErrorCode - If CUDA runtime initialization fails.
 		 */
-		static std::shared_ptr<DeviceAllocator> default_allocator() { return Runtime::instance()->default_alloc_; }
+		static std::shared_ptr<DeviceAllocator> default_allocator() { return Runtime::instance()->default_alloc_.load(); }
 
 
 		/**
-		 *	@brief		Set the default device allocator.
+		 *	@brief		Atomically replace the default device allocator.
+		 *	@param[in]	alloc - Allocator for subsequent requests that omit an explicit allocator.
+		 *	@note		Existing allocations retain their original allocator.
 		 *	@throw		ErrorCode - If CUDA runtime initialization fails.
 		 */
-		static void set_default_allocator(std::shared_ptr<DeviceAllocator> alloc) { Runtime::instance()->default_alloc_ = alloc; }
+		static void set_default_allocator(std::shared_ptr<DeviceAllocator> alloc) { Runtime::instance()->default_alloc_.store(std::move(alloc)); }
 
 	private:
 
-		Version									driver_version_;
-		Version									runtime_version_;
-		std::shared_ptr<DeviceAllocator>		default_alloc_;
-		std::vector<Device*>					cuda_devices_;
+		Version							driver_version_;
+		Version							runtime_version_;
+		std::atomic<DevAllocPtr>		default_alloc_;
+		std::vector<Device*>			cuda_devices_;
 	};
 }

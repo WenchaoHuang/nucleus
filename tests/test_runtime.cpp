@@ -24,6 +24,7 @@
 #include <nucleus/device.h>
 #include <nucleus/runtime.h>
 #include <thread>
+#include <latch>
 
 /*********************************************************************************
 *******************************    test_runtime    *******************************
@@ -44,9 +45,12 @@ void test_runtime()
 
 	bool valid = true;
 	ns::Array<int> values(4);
+	std::latch start(2);
 
 	std::thread reader([&]
 	{
+		start.arrive_and_wait();
+
 		for (int i = 0; i < 4096; ++i)
 		{
 			auto current = Runtime::default_allocator();
@@ -55,10 +59,17 @@ void test_runtime()
 		}
 	});
 
+	start.arrive_and_wait();
+
 	for (int i = 0; i < 4096; ++i)
 		Runtime::set_default_allocator(i % 2 ? allocator : other);
 
 	reader.join();
+
+	// Only the local shared pointer and the array still own the replacement allocator.
+	if (other.use_count() != 2)
+		throw "Concurrent default allocator access corrupted the reference count";
+
 	if (!valid || values.allocator() != other || Runtime::default_allocator() != allocator)
 		throw "Default allocator change affected existing allocations";
 }
