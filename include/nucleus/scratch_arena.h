@@ -24,7 +24,7 @@
 #include "array.h"
 #include "utility.h"
 #include "device_span.h"
-#include "device_pointer.h"
+#include "device_mdspan.h"
 
 namespace NS_NAMESPACE
 {
@@ -35,7 +35,7 @@ namespace NS_NAMESPACE
 	/**
 	 *	@brief		Reusable temporary memory space backed by a single byte array.
 	 *	@note		A `ScratchArena` caches its largest allocation and reuses it for subsequent operations.
-	 *	@note		Temporary pointers become invalid when the scratch arena is reused, cleared,
+	 *	@note		Temporary spans become invalid when the scratch arena is reused, cleared,
 	 *				destroyed, or its buffer grows.
 	 *	@warning	For asynchronous work, reuse is safe only when accesses are ordered on the same
 	 *				stream or explicitly synchronized by the caller.
@@ -80,9 +80,9 @@ namespace NS_NAMESPACE
 		/**
 		 *	@brief		Allocates a typed contiguous temporary array.
 		 *	@param[in]	count - Number of elements to allocate.
-		 *	@return		Non-owning device pointer to the temporary array.
+		 *	@return		Non-owning device span over the temporary array.
 		 *	@note		Reserve storage for the elements and any alignment padding before allocating.
-		 *	@warning	The returned pointer becomes invalid when the scratch arena is reused,
+		 *	@warning	The returned span becomes invalid when the scratch arena is reused,
 		 *				cleared, destroyed, or its buffer grows.
 		 */
 		template<typename Type> dev::Span<Type> allocate(size_t count)
@@ -106,13 +106,13 @@ namespace NS_NAMESPACE
 		 *	@brief		Allocates a packed 2D temporary array.
 		 *	@param[in]	width - Number of columns.
 		 *	@param[in]	height - Number of rows.
-		 *	@return		Non-owning 2D device pointer to the temporary array.
+		 *	@return		Non-owning 2D device span over the temporary array.
 		 */
-		template<typename Type> dev::Ptr2<Type> allocate2D(uint32_t width, uint32_t height)
+		template<typename Type> dev::Span2D<Type> allocate2D(uint32_t width, uint32_t height)
 		{
 			auto values = this->allocate<Type>(size_t(width) * height);
 
-			return dev::Ptr2<Type>(values.data(), width, height);
+			return dev::Span2D<Type>(values.data(), width, height);
 		}
 
 
@@ -121,13 +121,13 @@ namespace NS_NAMESPACE
 		 *	@param[in]	width - Number of columns.
 		 *	@param[in]	height - Number of rows.
 		 *	@param[in]	depth - Number of layers.
-		 *	@return		Non-owning 3D device pointer to the temporary array.
+		 *	@return		Non-owning 3D device span over the temporary array.
 		 */
-		template<typename Type> dev::Ptr3<Type> allocate3D(uint32_t width, uint32_t height, uint32_t depth)
+		template<typename Type> dev::Span3D<Type> allocate3D(uint32_t width, uint32_t height, uint32_t depth)
 		{
 			auto values = this->allocate<Type>(size_t(width) * height * depth);
 
-			return dev::Ptr3<Type>(values.data(), width, height, depth);
+			return dev::Span3D<Type>(values.data(), width, height, depth);
 		}
 
 
@@ -149,13 +149,13 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Makes all temporary allocations available for reuse.
-		 *	@warning	All previously returned pointers become invalid for subsequent operations.
+		 *	@warning	All previously returned spans become invalid for subsequent operations.
 		 */
 		void reuse() noexcept { offset_ = 0; }
 
 
 		/**
-		 *	@brief		Releases the cached buffer and invalidates all temporary pointers.
+		 *	@brief		Releases the cached buffer and invalidates all temporary spans.
 		 */
 		void clear() noexcept
 		{

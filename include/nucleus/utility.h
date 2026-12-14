@@ -27,6 +27,18 @@
 
 namespace NS_NAMESPACE
 {
+	//!	@brief		Reinterprets a one-dimensional span and preserves its static extent and const qualification.
+	template<typename DstType, typename SrcType, size_t Extent> NS_CUDA_CALLABLE
+	dev::Span<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>, Extent> span_cast(dev::Span<SrcType, Extent> span) noexcept;
+
+	//!	@brief		Reinterprets a two-dimensional span and preserves its const qualification.
+	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE
+	dev::Span2D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>> span_cast(dev::Span2D<SrcType> span) noexcept;
+
+	//!	@brief		Reinterprets a three-dimensional span and preserves its const qualification.
+	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE
+	dev::Span3D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>> span_cast(dev::Span3D<SrcType> span) noexcept;
+
 	/*****************************************************************************
 	*******************************    Utility    ********************************
 	*****************************************************************************/
@@ -91,17 +103,4 @@ namespace NS_NAMESPACE
 			default: return Type{ -u, -v, -1.0f };	// -Z
 		}
 	}
-
-	/*****************************************************************************
-	***************************    BinaryCompatible    ***************************
-	*****************************************************************************/
-
-	//! Utility functions to reinterpret device pointers as another compatible element type.
-	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE dev::Ptr<const DstType> ptr_cast(dev::Ptr<const SrcType> ptr);
-	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE dev::Ptr2<const DstType> ptr_cast(dev::Ptr2<const SrcType> ptr);
-	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE dev::Ptr3<const DstType> ptr_cast(dev::Ptr3<const SrcType> ptr);
-
-	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE dev::Ptr<DstType> ptr_cast(dev::Ptr<SrcType> ptr);
-	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE dev::Ptr2<DstType> ptr_cast(dev::Ptr2<SrcType> ptr);
-	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE dev::Ptr3<DstType> ptr_cast(dev::Ptr3<SrcType> ptr);
 }

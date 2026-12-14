@@ -31,7 +31,7 @@
 ********************************    test_array    ********************************
 *********************************************************************************/
 
-static void test(dev::Span<int> a, dev::Ptr2<const float> b, dev::Ptr3<float> c)
+static void test(dev::Span<int> a, dev::Span2D<const float> b, dev::Span3D<float> c)
 {
 }
 
@@ -109,11 +109,15 @@ void test_array()
 		assert(array33.height() == 100);
 		assert(array33.allocator() == allocator);
 		array33.resize(allocator, 200, 400);
+		auto view = array33.mdspan();
 		array33.reshape(100, 800);
+		assert(array33.data() == view.data_handle());
+		assert(array33.span().extent(0) == 800 && array33.span().stride(0) == 100);
+		assert(view.extent(0) == 400 && view.extent(1) == 200);
 		array33.resize(400, 200);
+		assert(array33.data() == view.data_handle() && array33.mdspan().extent(1) == 400);
 		array33.clear();
-		array33.ptr();
-		assert(array33.data() == nullptr);
+		assert(array33.data() == nullptr && array33.mdspan().empty());
 	}
 
 	if (!array55.empty())
@@ -128,13 +132,43 @@ void test_array()
 		assert(array55.height() == 100);
 		assert(array55.allocator() == allocator);
 		array55.resize(allocator, 200, 400, 500);
+		auto view = array55.mdspan();
 		array55.reshape(200, 500, 400);
+		assert(array55.data() == view.data_handle());
+		assert(array55.span().extent(0) == 400 && array55.span().stride(0) == 200 * 500);
+		assert(view.extent(0) == 500 && view.extent(1) == 400);
 		array55.resize(500, 200, 300);
+		assert(array55.depth() == 300 && array55.mdspan().stride(1) == 500);
 		array55.clear();
-		array55.data();
-		array55.ptr();
-		assert(array5.data() == nullptr);
+		assert(array55.data() == nullptr && array55.mdspan().empty());
 	}
+
+	// Moving and swapping arrays must transfer the shape together with the allocation.
+	assert(array3.empty() && array3.size() == 0);
+	assert(array5.empty() && array5.size() == 0);
+	array2.resize(allocator, 3, 2);
+	array4.resize(allocator, 5, 3, 2);
+	auto plane = array2.span();
+	auto volume = array4.span();
+
+	array33 = std::move(array2);
+	array55 = std::move(array4);
+	assert(array2.empty() && array2.size() == 0);
+	assert(array4.empty() && array4.size() == 0);
+
+	array33.swap(array2);
+	array55.swap(array4);
+	assert(array33.empty() && array33.size() == 0);
+	assert(array55.empty() && array55.size() == 0);
+	assert(array2.data() == plane.data() && array2.extents() == plane.extents());
+	assert(array4.data() == volume.data() && array4.extents() == volume.extents());
+
+	auto flat2 = array2.release_array();
+	auto flat3 = array4.release_array();
+	assert(flat2.data() == plane.data() && flat2.size() == 6);
+	assert(flat3.data() == volume.data() && flat3.size() == 30);
+	assert(array2.empty() && array2.size() == 0);
+	assert(array4.empty() && array4.size() == 0);
 
 	test(array11, array33, array55);
 }

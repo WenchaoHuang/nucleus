@@ -133,7 +133,13 @@ namespace NS_NAMESPACE::dev
 		constexpr Span() noexcept requires(is_dynamic_extent || Extent == 0) = default;
 
 		//!	@brief		Constructor for a span with a pointer and size.
-		NS_CUDA_CALLABLE explicit Span(const Type * data, size_t size) noexcept : _Base(data, size) { NS_ASSERT(is_dynamic_extent || Extent == size); }
+		NS_CUDA_CALLABLE explicit constexpr Span(const Type * data, size_t size) noexcept : _Base(data, size) { NS_ASSERT(is_dynamic_extent || Extent == size); }
+
+		//!	@brief		Views all rows of a packed 2D span as a read-only sequence.
+		NS_CUDA_CALLABLE explicit constexpr Span(const Span2D<const Type> & rhs) noexcept requires(is_dynamic_extent) : _Base(rhs.data(), rhs.size()) {}
+
+		//!	@brief		Views all planes of a packed 3D span as a read-only sequence.
+		NS_CUDA_CALLABLE explicit constexpr Span(const Span3D<const Type> & rhs) noexcept requires(is_dynamic_extent) : _Base(rhs.data(), rhs.size()) {}
 
 		//!	@brief		Constructor for a span with a fixed array.
 		template<size_t N> NS_CUDA_CALLABLE constexpr Span(const Type (&data)[N]) noexcept requires(is_dynamic_extent || Extent == N) : _Base(data, N) {}
@@ -175,6 +181,15 @@ namespace NS_NAMESPACE::dev
 
 		//!	@brief		Returns the number of elements in the span (static for fixed extent).
 		static constexpr size_type size() noexcept requires(!is_dynamic_extent) { return _Base::size_; }
+
+		//!	@brief		Returns the number of elements when the span represents a row.
+		NS_CUDA_CALLABLE constexpr size_type width() const noexcept { return size(); }
+
+		//!	@brief		Returns the row pitch in bytes for a packed span.
+		NS_CUDA_CALLABLE constexpr size_type pitch() const noexcept { return size_bytes(); }
+
+		//!	@brief		Returns the size in bytes, equivalent to `size_bytes()`.
+		NS_CUDA_CALLABLE constexpr size_type bytes() const noexcept { return size_bytes(); }
 
 	public: // Iterators.
 
@@ -308,7 +323,13 @@ namespace NS_NAMESPACE::dev
 		template<size_t N> NS_CUDA_CALLABLE constexpr Span(const Span<Type, N> & rhs) noexcept requires(is_dynamic_extent) : _ConstBase(rhs) {}
 
 		//!	@brief		Constructor for a span with a pointer and size.
-		NS_CUDA_CALLABLE explicit Span(Type * data, size_t size) noexcept : _ConstBase(data, size) { NS_ASSERT(is_dynamic_extent || Extent == size); }
+		NS_CUDA_CALLABLE explicit constexpr Span(Type * data, size_t size) noexcept : _ConstBase(data, size) { NS_ASSERT(is_dynamic_extent || Extent == size); }
+
+		//!	@brief		Views all rows of a packed 2D span as a writable sequence.
+		NS_CUDA_CALLABLE explicit constexpr Span(const Span2D<Type> & rhs) noexcept requires(is_dynamic_extent) : _ConstBase(rhs.data(), rhs.size()) {}
+
+		//!	@brief		Views all planes of a packed 3D span as a writable sequence.
+		NS_CUDA_CALLABLE explicit constexpr Span(const Span3D<Type> & rhs) noexcept requires(is_dynamic_extent) : _ConstBase(rhs.data(), rhs.size()) {}
 
 		//!	@brief		Constructs a span from an array.
 		explicit(!is_dynamic_extent) Span(Array<Type> & arr) noexcept : _ConstBase(arr.data(), arr.size()) { NS_ASSERT(is_dynamic_extent || Extent == arr.size()); }
@@ -341,6 +362,7 @@ namespace NS_NAMESPACE::dev
 		using _ConstBase::data;
 		using _ConstBase::back;
 		using _ConstBase::front;
+		using _ConstBase::operator[];
 
 		//!	@brief		Returns a pointer to the underlying data.
 		NS_CUDA_CALLABLE constexpr pointer data() noexcept
@@ -417,4 +439,25 @@ namespace NS_NAMESPACE::dev
 			return Span<Type, dynamic_extent>(data() + offset, count);
 		}
 	};
+}
+
+namespace NS_NAMESPACE
+{
+	/**
+	 *	@brief		Reinterprets a device span without changing its extent.
+	 *	@tparam		DstType - Destination element type with matching size and alignment.
+	 *	@param[in]	span - Source span. Read-only elements remain read-only.
+	 */
+	template<typename DstType, typename SrcType, size_t Extent> NS_CUDA_CALLABLE
+	dev::Span<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>, Extent> span_cast(dev::Span<SrcType, Extent> span) noexcept
+	{
+		static_assert(BinaryCompatible<DstType, SrcType>::value, "span_cast requires binary-compatible element types");
+
+		using Type = std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>;
+
+		if constexpr (Extent == dynamic_extent)
+			return dev::Span<Type, Extent>(reinterpret_cast<Type*>(span.data()), span.size());
+		else
+			return dev::Span<Type, Extent>(reinterpret_cast<Type*>(span.data()), Extent);
+	}
 }

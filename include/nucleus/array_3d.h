@@ -26,7 +26,6 @@
 #include "logger.h"
 #include "runtime.h"
 #include "device_mdspan.h"
-#include "device_pointer.h"
 
 namespace NS_NAMESPACE
 {
@@ -37,14 +36,16 @@ namespace NS_NAMESPACE
 	/**
 	 *	@brief		A 3D array template that provides device-accessible memory management.
 	 */
-	template<typename Type> class Array3D : public dev::Ptr3<Type>
+	template<typename Type> class Array3D : public dev::Span3D<Type>
 	{
 		NS_NONCOPYABLE(Array3D)
+
+		using _Base = dev::Span3D<Type>;
 
 	public:
 
 		//!	@brief		Construct an empty array.
-		Array3D() noexcept : dev::Ptr3<Type>(nullptr), array_() {}
+		Array3D() noexcept = default;
 
 		//!	@brief		Allocates a 3D array with specified dimensions using the default allocator.
 		explicit Array3D(size_t width, size_t height, size_t depth) : Array3D(Runtime::default_allocator(), width, height, depth) {}
@@ -53,8 +54,7 @@ namespace NS_NAMESPACE
 		explicit Array3D(std::shared_ptr<Allocator> allocator, size_t width, size_t height, size_t depth) : Array3D() { this->resize(std::move(allocator), width, height, depth); }
 
 		//!	@brief		Move constructor. Transfers ownership from another array.
-		Array3D(Array3D && rhs) :
-			dev::Ptr3<Type>(std::exchange(rhs.data_, nullptr), std::exchange(rhs.width_, 0), std::exchange(rhs.height_, 0), std::exchange(rhs.depth_, 0)), array_(std::move(rhs.array_)) {}
+		Array3D(Array3D && rhs) noexcept : _Base(std::exchange(static_cast<_Base &>(rhs), nullptr)), array_(std::move(rhs.array_)) {}
 
 	public:
 
@@ -71,25 +71,9 @@ namespace NS_NAMESPACE
 			NS_ASSERT_LOG_IF(allocator == nullptr, "Empty allocator!");
 
 			if ((this->allocator() != allocator) || (this->size() != width * height * depth))
-			{
 				array_ = Array<Type>(std::move(allocator), width * height * depth);
 
-				dev::Ptr3<Type>::height_ = static_cast<uint32_t>(height);
-
-				dev::Ptr3<Type>::width_ = static_cast<uint32_t>(width);
-
-				dev::Ptr3<Type>::depth_ = static_cast<uint32_t>(depth);
-
-				dev::Ptr3<Type>::data_ = array_.data();
-			}
-			else if ((this->width() != width) || (this->height() != height) || (this->depth() != depth))
-			{
-				dev::Ptr3<Type>::height_ = static_cast<uint32_t>(height);
-
-				dev::Ptr3<Type>::width_ = static_cast<uint32_t>(width);
-
-				dev::Ptr3<Type>::depth_ = static_cast<uint32_t>(depth);
-			}
+			_Base::operator=(dev::MDSpan(array_.data(), depth, height, width));
 		}
 
 
@@ -120,13 +104,7 @@ namespace NS_NAMESPACE
 			NS_ASSERT_LOG_IF(this->size() != width * height * depth, "Size mismatch!");
 
 			if (this->size() == width * height * depth)
-			{
-				dev::Ptr3<Type>::height_ = static_cast<uint32_t>(height);
-
-				dev::Ptr3<Type>::width_ = static_cast<uint32_t>(width);
-
-				dev::Ptr3<Type>::depth_ = static_cast<uint32_t>(depth);
-			}
+				_Base::operator=(dev::MDSpan(array_.data(), depth, height, width));
 		}
 
 
@@ -145,13 +123,7 @@ namespace NS_NAMESPACE
 		 */
 		Array<Type> release_array()
 		{
-			dev::Ptr3<Type>::width_ = 0;
-			
-			dev::Ptr3<Type>::depth_ = 0;
-
-			dev::Ptr3<Type>::height_ = 0;
-
-			dev::Ptr3<Type>::data_ = nullptr;
+			_Base::operator=(nullptr);
 
 			return std::exchange(array_, Array<Type>());
 		}
@@ -164,13 +136,7 @@ namespace NS_NAMESPACE
 		{
 			if (this != &rhs)
 			{
-				dev::Ptr3<Type>::data_ = std::exchange(rhs.data_, nullptr);
-
-				dev::Ptr3<Type>::height_ = std::exchange(rhs.height_, 0);
-
-				dev::Ptr3<Type>::width_ = std::exchange(rhs.width_, 0);
-
-				dev::Ptr3<Type>::depth_ = std::exchange(rhs.depth_, 0);
+				_Base::operator=(std::exchange(static_cast<_Base &>(rhs), nullptr));
 
 				array_ = std::move(rhs.array_);
 			}
@@ -183,13 +149,7 @@ namespace NS_NAMESPACE
 		 */
 		void swap(Array3D & rhs) noexcept
 		{
-			std::swap(dev::Ptr3<Type>::height_, rhs.height_);
-
-			std::swap(dev::Ptr3<Type>::width_, rhs.width_);
-
-			std::swap(dev::Ptr3<Type>::depth_, rhs.depth_);
-
-			std::swap(dev::Ptr3<Type>::data_, rhs.data_);
+			std::swap(static_cast<_Base &>(*this), static_cast<_Base &>(rhs));
 
 			array_.swap(rhs.array_);
 		}
@@ -200,30 +160,20 @@ namespace NS_NAMESPACE
 		 */
 		void clear() noexcept
 		{
-			dev::Ptr3<Type>::data_ = nullptr;
-
-			dev::Ptr3<Type>::height_ = 0;
-
-			dev::Ptr3<Type>::depth_ = 0;
-
-			dev::Ptr3<Type>::width_ = 0;
+			_Base::operator=(nullptr);
 
 			array_ = Array<Type>();
 		}
 
 
-		/**
-		 *	@brief		Return constant version of device pointer.
-		 *	@note		Provides an explicit method to get device pointer.
-		 */
-		dev::Ptr3<const Type> ptr() const { return *this; }
+		//!	@brief		Returns a writable span over the current 3D allocation.
+		dev::Span3D<Type> span() noexcept { return *this; }
 
+		//!	@brief		Returns a read-only span over the current 3D allocation.
+		dev::Span3D<const Type> cspan() const noexcept { return *this; }
 
-		/**
-		 *	@brief		Returns device pointer.
-		 *	@note		Provides an explicit method to get device pointer.
-		 */
-		dev::Ptr3<Type> ptr() { return *this; }
+		//!	@brief		Returns a read-only span when accessed through a const array.
+		dev::Span3D<const Type> span() const noexcept { return this->cspan(); }
 
 
 		/**
@@ -232,7 +182,7 @@ namespace NS_NAMESPACE
 		 */
 		dev::MDSpan<const Type, dev::DExtents<size_t, 3>> mdspan() const noexcept
 		{
-			return dev::MDSpan<const Type, dev::DExtents<size_t, 3>>(this->data(), this->depth(), this->height(), this->width());
+			return *this;
 		}
 
 
@@ -242,7 +192,7 @@ namespace NS_NAMESPACE
 		 */
 		dev::MDSpan<Type, dev::DExtents<size_t, 3>> mdspan() noexcept
 		{
-			return dev::MDSpan<Type, dev::DExtents<size_t, 3>>(this->data(), this->depth(), this->height(), this->width());
+			return *this;
 		}
 
 	private:

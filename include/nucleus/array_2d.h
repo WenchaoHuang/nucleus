@@ -26,7 +26,6 @@
 #include "logger.h"
 #include "runtime.h"
 #include "device_mdspan.h"
-#include "device_pointer.h"
 
 namespace NS_NAMESPACE
 {
@@ -37,14 +36,16 @@ namespace NS_NAMESPACE
 	/**
 	 *	@brief		A 2D array template that provides device-accessible memory management.
 	 */
-	template<typename Type> class Array2D : public dev::Ptr2<Type>
+	template<typename Type> class Array2D : public dev::Span2D<Type>
 	{
 		NS_NONCOPYABLE(Array2D)
+
+		using _Base = dev::Span2D<Type>;
 
 	public:
 
 		//!	@brief		Construct an empty array.
-		Array2D() noexcept : dev::Ptr2<Type>(nullptr), array_() {}
+		Array2D() noexcept = default;
 
 		//!	@brief		Allocates a 2D array with specified dimensions using the default allocator.
 		explicit Array2D(size_t width, size_t height) : Array2D(Runtime::default_allocator(), width, height) {}
@@ -53,7 +54,7 @@ namespace NS_NAMESPACE
 		explicit Array2D(std::shared_ptr<Allocator> alloctor, size_t width, size_t height) : Array2D() { this->resize(std::move(alloctor), width, height); }
 
 		//!	@brief		Move constructor. Transfers ownership from another array.
-		Array2D(Array2D && rhs) : dev::Ptr2<Type>(std::exchange(rhs.data_, nullptr), std::exchange(rhs.width_, 0), std::exchange(rhs.height_, 0)),  array_(std::move(rhs.array_)) {}
+		Array2D(Array2D && rhs) noexcept : _Base(std::exchange(static_cast<_Base &>(rhs), nullptr)), array_(std::move(rhs.array_)) {}
 
 	public:
 
@@ -69,21 +70,9 @@ namespace NS_NAMESPACE
 			NS_ASSERT_LOG_IF(allocator == nullptr, "Empty allocator!");
 
 			if ((this->allocator() != allocator) || (this->size() != width * height))
-			{
 				array_ = Array<Type>(std::move(allocator), width * height);
 
-				dev::Ptr2<Type>::height_ = static_cast<uint32_t>(height);
-
-				dev::Ptr2<Type>::width_ = static_cast<uint32_t>(width);
-
-				dev::Ptr2<Type>::data_ = array_.data();
-			}
-			else if ((this->width() != width) || (this->height() != height))
-			{
-				dev::Ptr2<Type>::height_ = static_cast<uint32_t>(height);
-
-				dev::Ptr2<Type>::width_ = static_cast<uint32_t>(width);
-			}
+			_Base::operator=(dev::MDSpan(array_.data(), height, width));
 		}
 
 
@@ -113,11 +102,7 @@ namespace NS_NAMESPACE
 			NS_ASSERT_LOG_IF(this->size() != width * height, "Size mismatch!");
 
 			if (this->size() == width * height)
-			{
-				dev::Ptr2<Type>::height_ = static_cast<uint32_t>(height);
-
-				dev::Ptr2<Type>::width_ = static_cast<uint32_t>(width);
-			}
+				_Base::operator=(dev::MDSpan(array_.data(), height, width));
 		}
 
 
@@ -136,11 +121,7 @@ namespace NS_NAMESPACE
 		 */
 		Array<Type> release_array()
 		{
-			dev::Ptr2<Type>::width_ = 0;
-
-			dev::Ptr2<Type>::height_ = 0;
-
-			dev::Ptr2<Type>::data_ = nullptr;
+			_Base::operator=(nullptr);
 
 			return std::exchange(array_, Array<Type>());
 		}
@@ -153,11 +134,7 @@ namespace NS_NAMESPACE
 		{
 			if (this != &rhs)
 			{
-				dev::Ptr2<Type>::data_ = std::exchange(rhs.data_, nullptr);
-
-				dev::Ptr2<Type>::height_ = std::exchange(rhs.height_, 0);
-
-				dev::Ptr2<Type>::width_ = std::exchange(rhs.width_, 0);
+				_Base::operator=(std::exchange(static_cast<_Base &>(rhs), nullptr));
 
 				array_ = std::move(rhs.array_);
 			}
@@ -169,11 +146,7 @@ namespace NS_NAMESPACE
 		 */
 		void swap(Array2D & rhs) noexcept
 		{
-			std::swap(dev::Ptr2<Type>::height_, rhs.height_);
-
-			std::swap(dev::Ptr2<Type>::width_, rhs.width_);
-
-			std::swap(dev::Ptr2<Type>::data_, rhs.data_);
+			std::swap(static_cast<_Base &>(*this), static_cast<_Base &>(rhs));
 
 			array_.swap(rhs.array_);
 		}
@@ -184,28 +157,20 @@ namespace NS_NAMESPACE
 		 */
 		void clear() noexcept
 		{
-			dev::Ptr2<Type>::data_ = nullptr;
-
-			dev::Ptr2<Type>::height_ = 0;
-
-			dev::Ptr2<Type>::width_ = 0;
+			_Base::operator=(nullptr);
 
 			array_ = Array<Type>();
 		}
 
 
-		/**
-		 *	@brief		Return constant version of device pointer.
-		 *	@note		Provides an explicit method to get device pointer.
-		 */
-		dev::Ptr2<const Type> ptr() const { return *this; }
+		//!	@brief		Returns a writable span over the current 2D allocation.
+		dev::Span2D<Type> span() noexcept { return *this; }
 
+		//!	@brief		Returns a read-only span over the current 2D allocation.
+		dev::Span2D<const Type> cspan() const noexcept { return *this; }
 
-		/**
-		 *	@brief		Returns device pointer.
-		 *	@note		Provides an explicit method to get device pointer.
-		 */
-		dev::Ptr2<Type> ptr() { return *this; }
+		//!	@brief		Returns a read-only span when accessed through a const array.
+		dev::Span2D<const Type> span() const noexcept { return this->cspan(); }
 
 
 		/**
@@ -214,7 +179,7 @@ namespace NS_NAMESPACE
 		 */
 		dev::MDSpan<const Type, dev::DExtents<size_t, 2>> mdspan() const noexcept
 		{
-			return dev::MDSpan<const Type, dev::DExtents<size_t, 2>>(this->data(), this->height(), this->width());
+			return *this;
 		}
 
 
@@ -224,7 +189,7 @@ namespace NS_NAMESPACE
 		 */
 		dev::MDSpan<Type, dev::DExtents<size_t, 2>> mdspan() noexcept
 		{
-			return dev::MDSpan<Type, dev::DExtents<size_t, 2>>(this->data(), this->height(), this->width());
+			return *this;
 		}
 
 	private:

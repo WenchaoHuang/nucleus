@@ -33,7 +33,7 @@ extern void test_logger();
 extern void test_device();
 extern void test_stream();
 extern void test_runtime();
-extern void test_dev_ptr();
+extern void test_dev_span_nd();
 extern void test_surface();
 extern void test_texture();
 extern void test_dev_span();
@@ -51,7 +51,7 @@ int main()
 	test_graph();
 	test_allocator();
 	test_memory_pool();
-	test_dev_ptr();
+	test_dev_span_nd();
 	test_array();
 	test_image();
 	test_stream();

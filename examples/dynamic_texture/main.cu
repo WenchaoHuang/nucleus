@@ -106,7 +106,7 @@ namespace math
 }
 
 
-__global__ void ray_tracing_kernel(dev::Ptr2<ColorRGB> output, dev::Tex2D<float> texture, float t)
+__global__ void ray_tracing_kernel(dev::Span2D<ColorRGB> output, dev::Tex2D<float> texture, float t)
 {
 	//	Pixel coordinate
 	auto px = blockDim.x * blockIdx.x + threadIdx.x;

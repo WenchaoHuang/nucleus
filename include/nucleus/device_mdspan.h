@@ -807,4 +807,231 @@ namespace NS_NAMESPACE::dev
 	//!	@brief		Deduces the element type from a custom accessor.
 	template<typename Mapping, typename Accessor> MDSpan(typename Accessor::data_handle_type, const Mapping &, const Accessor &)
 		-> MDSpan<typename Accessor::element_type, typename Mapping::extents_type, typename Mapping::layout_type, Accessor>;
+
+	namespace detail
+	{
+		/*************************************************************************
+		********************    PackedSpanBase<Type, Rank>    ********************
+		*************************************************************************/
+
+		/**
+		 *	@brief		Stores each dimension of a 2D or 3D span in 32 bits.
+		 *	@tparam		Rank - Number of dimensions.
+		 *	@note		The product of the dimensions can exceed the range of `uint32_t`.
+		 *				The mapping uses `size_t` for strides and offsets.
+		 */
+		template<size_t Rank> struct PackedExtents : DExtents<uint32_t, Rank>
+		{
+			using _Base = DExtents<uint32_t, Rank>;
+			using index_type = size_t;
+			using size_type = size_t;
+
+			//!	@brief		Constructs the compact shape in dimension order.
+			using _Base::_Base;
+
+			//!	@brief		Widens an extent before it participates in offset calculations.
+			NS_CUDA_CALLABLE constexpr index_type extent(size_t dim) const noexcept { return _Base::extent(dim); }
+		};
+
+		/**
+		 *	@brief		Adapts a packed row-major view to the device span interface.
+		 *	@tparam		Type - Element type, including any const qualification.
+		 *	@tparam		Rank - Number of dimensions, two or three.
+		 *	@note		The base view stores the handle and shape. Its last dimension
+		 *				is the width, irrespective of the number of dimensions.
+		 */
+		template<typename Type, size_t Rank> struct PackedSpanBase : MDSpan<Type, PackedExtents<Rank>>
+		{
+			using _Span = MDSpan<Type, PackedExtents<Rank>>;
+
+			//!	@brief		Constructs the underlying view in dimension order.
+			using _Span::_Span;
+
+			//!	@brief		Returns the address of the first element.
+			NS_CUDA_CALLABLE constexpr Type * data() const noexcept { return this->data_handle(); }
+
+			//!	@brief		Tests the pointer even when a shape was supplied for a null handle.
+			NS_CUDA_CALLABLE constexpr bool empty() const noexcept { return data() == nullptr; }
+
+			//!	@brief		Returns the number of elements in a row.
+			NS_CUDA_CALLABLE constexpr uint32_t width() const noexcept { return static_cast<uint32_t>(this->extent(Rank - 1)); }
+
+			//!	@brief		Returns the number of rows in a plane.
+			NS_CUDA_CALLABLE constexpr uint32_t height() const noexcept { return static_cast<uint32_t>(this->extent(Rank - 2)); }
+
+			//!	@brief		Returns the byte distance between consecutive rows.
+			NS_CUDA_CALLABLE constexpr size_t pitch() const noexcept { return sizeof(Type) * width(); }
+
+			//!	@brief		Returns the total storage size in bytes.
+			NS_CUDA_CALLABLE constexpr size_t size_bytes() const noexcept { return this->size() * sizeof(Type); }
+
+			//!	@brief		Returns the byte count used by packed array and image transfers.
+			NS_CUDA_CALLABLE constexpr size_t bytes() const noexcept { return size_bytes(); }
+
+		protected:
+
+			/**
+			 *	@brief		Returns the first element of a row or plane.
+			 *	@param[in]	index - Index along the outermost dimension.
+			 *	@note		Each chained subscript advances by the leading stride of its view.
+			 */
+			NS_CUDA_CALLABLE constexpr Type * subscript(size_t index) const noexcept
+			{
+				NS_ASSERT((data() != nullptr) && (index < this->extent(0)));
+
+			#ifdef NS_CUDA_MEMORY_CHECK
+				if (data() == nullptr || index >= this->extent(0))
+				{
+					printf("Invalid %dD device span access: data = %p, extent = %llu, index = %llu.\n",
+						int(Rank), static_cast<const void*>(data()), static_cast<unsigned long long>(this->extent(0)), static_cast<unsigned long long>(index));
+
+				#ifdef __CUDA_ARCH__
+					__trap();
+				#endif
+				}
+			#endif
+
+				return this->accessor().offset(data(), index * this->stride(0));
+			}
+		};
+	}
+
+	/*****************************************************************************
+	*****************************    Span2D<Type>    *****************************
+	*****************************************************************************/
+
+	/**
+	 *	@brief		A non-owning 2D device span backed by a packed `MDSpan`.
+	 *	@tparam		Type - Element type. Use `const Type` for read-only access.
+	 *	@note		Pass dimensions as `(width, height)` and index as `(y, x)`.
+	 *				Each dimension must fit in `uint32_t`.
+	 */
+	template<typename Type> class Span2D : public detail::PackedSpanBase<Type, 2>
+	{
+		using _Base = detail::PackedSpanBase<Type, 2>;
+
+	public:	// Constructors.
+
+		//!	@brief		Constructs an empty span with zero extents.
+		constexpr Span2D() noexcept = default;
+
+		//!	@brief		Allows construction and assignment from `nullptr`.
+		NS_CUDA_CALLABLE constexpr Span2D(std::nullptr_t) noexcept : Span2D() {}
+
+		//!	@brief		Views a packed 2D allocation without taking ownership.
+		NS_CUDA_CALLABLE constexpr Span2D(Type * data, uint32_t width, uint32_t height) noexcept : _Base(data, height, width) {}
+
+		//!	@brief		Views a compatible packed 2D span, preserving the element qualifications.
+		template<typename Other, typename Shape> NS_CUDA_CALLABLE constexpr Span2D(const MDSpan<Other, Shape> & rhs) noexcept
+			requires(Shape::rank() == 2 && std::is_convertible_v<Other(*)[], Type(*)[]>) : _Base(rhs.data_handle(), rhs.extent(0), rhs.extent(1)) {}
+
+		//!	@brief		Views a 1D span as a single row.
+		template<typename Other, size_t Extent> NS_CUDA_CALLABLE explicit constexpr Span2D(Span<Other, Extent> rhs) noexcept
+			requires(std::is_convertible_v<Other(*)[], Type(*)[]>) : _Base(rhs.data(), 1, static_cast<uint32_t>(rhs.size())) {}
+
+		//!	@brief		Stacks the planes of a 3D span along the row dimension.
+		//!	@note		The combined row count must fit in `uint32_t`.
+		template<typename Other> NS_CUDA_CALLABLE explicit constexpr Span2D(const Span3D<Other> & rhs) noexcept
+			requires(std::is_convertible_v<Other(*)[], Type(*)[]>) : Span2D(rhs.data(), rhs.width(), static_cast<uint32_t>(rhs.extent(0) * rhs.extent(1))) {}
+
+	public:	// Element access.
+
+		using _Base::operator[];
+
+		//!	@brief		Returns a view of row \p y.
+		NS_CUDA_CALLABLE constexpr Span<Type> operator[](size_t y) const noexcept
+		{
+			return Span<Type>(this->subscript(y), this->width());
+		}
+	};
+
+	/*****************************************************************************
+	*****************************    Span3D<Type>    *****************************
+	*****************************************************************************/
+
+	/**
+	 *	@brief		A non-owning 3D device span backed by a packed `MDSpan`.
+	 *	@tparam		Type - Element type. Use `const Type` for read-only access.
+	 *	@note		Pass dimensions as `(width, height, depth)` and index as `(z, y, x)`.
+	 *				Each dimension must fit in `uint32_t`.
+	 */
+	template<typename Type> class Span3D : public detail::PackedSpanBase<Type, 3>
+	{
+		using _Base = detail::PackedSpanBase<Type, 3>;
+
+	public:	// Constructors.
+
+		//!	@brief		Constructs an empty span with zero extents.
+		constexpr Span3D() noexcept = default;
+
+		//!	@brief		Allows construction and assignment from `nullptr`.
+		NS_CUDA_CALLABLE constexpr Span3D(std::nullptr_t) noexcept : Span3D() {}
+
+		//!	@brief		Views a packed 3D allocation without taking ownership.
+		NS_CUDA_CALLABLE constexpr Span3D(Type * data, uint32_t width, uint32_t height, uint32_t depth) noexcept : _Base(data, depth, height, width) {}
+
+		//!	@brief		Views a compatible packed 3D span, preserving the element qualifications.
+		template<typename Other, typename Shape> NS_CUDA_CALLABLE constexpr Span3D(const MDSpan<Other, Shape> & rhs) noexcept
+			requires(Shape::rank() == 3 && std::is_convertible_v<Other(*)[], Type(*)[]>) : _Base(rhs.data_handle(), rhs.extent(0), rhs.extent(1), rhs.extent(2)) {}
+
+		//!	@brief		Views a 1D span as a single row in one plane.
+		template<typename Other, size_t Extent> NS_CUDA_CALLABLE explicit constexpr Span3D(Span<Other, Extent> rhs) noexcept
+			requires(std::is_convertible_v<Other(*)[], Type(*)[]>) : _Base(rhs.data(), 1, 1, static_cast<uint32_t>(rhs.size())) {}
+
+		//!	@brief		Views a 2D span as a single plane.
+		template<typename Other> NS_CUDA_CALLABLE explicit constexpr Span3D(const Span2D<Other> & rhs) noexcept
+			requires(std::is_convertible_v<Other(*)[], Type(*)[]>) : _Base(rhs.data(), 1, rhs.height(), rhs.width()) {}
+
+	public:	// Observers.
+
+		//!	@brief		Returns the number of planes.
+		NS_CUDA_CALLABLE constexpr uint32_t depth() const noexcept { return static_cast<uint32_t>(this->extent(0)); }
+
+	public:	// Element access.
+
+		using _Base::operator[];
+
+		//!	@brief		Returns a view of plane \p z.
+		NS_CUDA_CALLABLE constexpr Span2D<Type> operator[](size_t z) const noexcept
+		{
+			return Span2D<Type>(this->subscript(z), this->width(), this->height());
+		}
+	};
+}
+
+namespace NS_NAMESPACE
+{
+	/*****************************************************************************
+	**************************    span_cast<DstType>    **************************
+	*****************************************************************************/
+
+	/**
+	 *	@brief		Reinterprets a packed 2D span without changing its dimensions.
+	 *	@tparam		DstType - Destination element type with matching size and alignment.
+	 *	@param[in]	span - Source span. Read-only elements remain read-only.
+	 */
+	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE
+	dev::Span2D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>> span_cast(dev::Span2D<SrcType> span) noexcept
+	{
+		static_assert(BinaryCompatible<DstType, SrcType>::value, "span_cast requires binary-compatible element types");
+
+		using Type = std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>;
+
+		return dev::Span2D<Type>(reinterpret_cast<Type*>(span.data()), span.width(), span.height());
+	}
+
+	/**
+	 *	@brief		Reinterprets a packed 3D span without changing its dimensions.
+	 *	@tparam		DstType - Destination element type with matching size and alignment.
+	 *	@param[in]	span - Source span. Read-only elements remain read-only.
+	 */
+	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE
+	dev::Span3D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>> span_cast(dev::Span3D<SrcType> span) noexcept
+	{
+		static_assert(BinaryCompatible<DstType, SrcType>::value, "span_cast requires binary-compatible element types");
+
+		using Type = std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>;
+
+		return dev::Span3D<Type>(reinterpret_cast<Type*>(span.data()), span.width(), span.height(), span.depth());
+	}
 }

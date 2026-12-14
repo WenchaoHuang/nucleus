@@ -74,9 +74,9 @@ namespace NS_NAMESPACE
 	//	For device objects.
 	namespace dev
 	{
-		template<typename Type> struct Ptr;
-		template<typename Type> struct Ptr2;
-		template<typename Type> struct Ptr3;
+		template<typename Type, size_t Extent> class Span;
+		template<typename Type> class Span2D;
+		template<typename Type> class Span3D;
 
 		template<typename Type> struct Surf1D;
 		template<typename Type> struct Surf2D;

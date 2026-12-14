@@ -261,7 +261,7 @@ stream.set_force_sync(true);
 
 ### Resource and Execution Contracts
 
-- **Ownership and views** — `Array<T>` owns its allocation directly. `dev::Span<T>` and `dev::Ptr<T>` borrow storage. Passing or copying a view does not extend the allocation's lifetime. Images share their backing allocation, which bound textures and surfaces also retain.
+- **Ownership and views** — `Array<T>` owns its allocation directly. `dev::Span<T>`, `dev::Span2D<T>`, `dev::Span3D<T>`, and `dev::MDSpan<T, Shape>` borrow storage. Passing or copying a view does not extend the allocation's lifetime. Images share their backing allocation, which bound textures and surfaces also retain.
 - **Initialization** — Array allocations are uninitialized. Fill, copy, or write their contents before reading them. `Array<T>` does not construct or destroy individual elements.
 - **Asynchronous lifetime** — Keep allocations, host transfer buffers, and texture or surface objects alive until submitted work using them has completed. RAII defines cleanup; callers must establish completion before releasing resources. Use stream or event synchronization before the host consumes asynchronous results.
 - **Execution dependencies** — Operations submitted to one stream execute in order. Express dependencies between streams explicitly with events or synchronization. Kernel launches and graph execution do not infer data dependencies from pointers or views.
@@ -310,7 +310,7 @@ bool done = stream.is_idle();
 
 ### `ns::Array<T>` / `ns::Array2D<T>` / `ns::Array3D<T>`
 
-RAII wrappers for typed memory. `Array<T>` owns its allocation and exposes its pointer, element count, and byte size. It converts to a dynamic `dev::Span<T>` or `dev::Span<const T>` like `std::vector` converts to dynamic `std::span`. Construct fixed-extent spans explicitly. `Array2D<T>` and `Array3D<T>` inherit from `dev::Ptr2<T>` and `dev::Ptr3<T>`, respectively.
+RAII wrappers for typed memory. `Array<T>` owns its allocation and exposes its pointer, element count, and byte size. It converts to a dynamic `dev::Span<T>` or `dev::Span<const T>` like `std::vector` converts to dynamic `std::span`. Construct fixed-extent spans explicitly. `Array2D<T>` and `Array3D<T>` inherit from `dev::Span2D<T>` and `dev::Span3D<T>`, respectively.
 
 ```cpp
 ns::Array<float>   a1(allocator, width);
@@ -414,24 +414,24 @@ Pass `array.mdspan()` to `scale` and keep the allocation alive until the kernel 
 
 The default `dev::LayoutRight` makes the last index contiguous. `dev::LayoutLeft` makes the first index contiguous. For pitched storage, supply strides in elements to `dev::LayoutStride`. A two-row, three-column view with strides `{ 5, 1 }` has six logical elements (`size()`) and spans eight storage locations (`mapping().required_span_size()`).
 
-### `dev::Ptr<T>` — Typed Device Pointer
+### `dev::Span<T>`, `dev::Span2D<T>` and `dev::Span3D<T>`
 
-A lightweight, typed wrapper for a device pointer that carries array bounds. It is both host- and device-callable and supports optional runtime bounds checking.
+Include `<nucleus/device_span.h>` for one-dimensional `dev::Span<T, Extent>`. Include `<nucleus/device_mdspan.h>` for the packed multidimensional spans. Each view borrows its storage, and the allocation must remain alive until all kernels using it have completed.
 
-```cpp
-// Host side: pass as kernel argument
-stream.launch(my_kernel, grid, block)(array.ptr(), count);
-
-// Device side (in .cu): element access with optional bounds check
-__global__ void my_kernel(dev::Ptr<float> data, unsigned int n)
+```cu
+__global__ void copy_plane(dev::Span2D<float> output, dev::Span3D<const float> input, size_t z)
 {
-	CUDA_for(i, n);   // auto bounds-check; returns if i >= n
-	data[i] *= 2.0f;
-}
+	CUDA_for(i, output.size());
+	const auto y = i / output.width();
+	const auto x = i % output.width();
 
-// Type-safe reinterpret cast between binary-compatible types
-auto as_bytes = ns::ptr_cast<unsigned char>(array.ptr());
+	output[y][x] = input[z][y][x];
+}
 ```
+
+The dimension constructors take width, height, then depth. Indices are applied in memory order `[z][y][x]`, with width varying fastest. `size()` counts elements. `pitch()` returns the row pitch in bytes. `bytes()` and `size_bytes()` return the full packed storage size.
+
+Use `Array2D::span()` and `Array3D::span()` for mutable views. Use `cspan()`, or call `span()` on a const array, for read-only views. Use `array.mdspan()` when the generic `MDSpan` mapping and named multidimensional indices are needed. `dev::Span2D<T>` can convert explicitly to `dev::Span<T>` to view its packed rows as a flat sequence. `ns::span_cast<T>()` preserves dimensions and const qualification and requires matching element sizes and alignments.
 
 ### Kernel Launch Helpers (`.cuh`, CUDA only)
 
@@ -549,12 +549,11 @@ Nucleus/
 │   ├── allocator.h         # ns::Allocator, DeviceAllocator, HostAllocator
 │   ├── span.h              # ns::Span<T> (C++26 std::span compatibility patch)
 │   ├── device_span.h       # ns::dev::Span<T> (device-side contiguous view)
-│   ├── device_mdspan.h     # ns::dev::MDSpan (multidimensional device view)
+│   ├── device_mdspan.h     # dev::MDSpan, dev::Span2D<T>, dev::Span3D<T>
 │   ├── scratch_arena.h     # ns::ScratchArena (reusable temporary memory)
 │   ├── array.h          	# ns::Array<T>
 │   ├── array_2d.h          # ns::Array2D<T>
 │   ├── array_3d.h          # ns::Array3D<T>
-│   ├── device_pointer.h    # dev::Ptr<T>, dev::Ptr2<T>, dev::Ptr3<T>
 │   ├── device_texture.h    # dev::Tex1D/2D/3D/Cube<T> (device-side sampling)
 │   ├── device_surface.h    # dev::Surf1D/2D/3D/Cube<T> (device-side r/w)
 │   ├── texture.h           # ns::Texture1D/2D/3D/Cube<T> (host wrapper)
