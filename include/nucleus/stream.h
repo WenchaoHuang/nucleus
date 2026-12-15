@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -23,6 +23,7 @@
 
 #include "fwd.h"
 #include "host_types.h"
+#include <type_traits>
 
 namespace NS_NAMESPACE
 {
@@ -336,6 +337,59 @@ namespace NS_NAMESPACE
 	public:
 
 		/**
+		 *	@brief		Copies all elements of a 3D device span to the origin of another 3D device span.
+		 *	@param[in]	dst - Writable destination span.
+		 *	@param[in]	src - Source span.
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		The copy is enqueued asynchronously on this stream.
+		 *	@warning	The memory areas may not overlap. Each dimension of \p dst must be at least as large as the
+		 *				corresponding dimension of \p src.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type> Stream & memcpy(dev::Span3D<Type> dst, dev::Span3D<const std::type_identity_t<Type>> src)
+		{
+			NS_ASSERT(dst.width() >= src.width() && dst.height() >= src.height() && dst.depth() >= src.depth());
+
+			return this->memcpy_3d(dst.data(), dst.pitch(), dst.height(), src.data(), src.pitch(), src.height(), src.width(), src.height(), src.depth());
+		}
+
+
+		/**
+		 *	@brief		Copies all elements of a 2D device span to the origin of another 2D device span.
+		 *	@param[in]	dst - Writable destination span.
+		 *	@param[in]	src - Source span.
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		The copy is enqueued asynchronously on this stream.
+		 *	@warning	The memory areas may not overlap. Each dimension of \p dst must be at least as large as the
+		 *				corresponding dimension of \p src.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type> Stream & memcpy(dev::Span2D<Type> dst, dev::Span2D<const std::type_identity_t<Type>> src)
+		{
+			NS_ASSERT(dst.width() >= src.width() && dst.height() >= src.height());
+
+			return this->memcpy_2d(dst.data(), dst.pitch(), src.data(), src.pitch(), src.width(), src.height());
+		}
+
+
+		/**
+		 *	@brief		Copies all elements of a 1D device span to the beginning of another 1D device span.
+		 *	@param[in]	dst - Writable destination span.
+		 *	@param[in]	src - Source span.
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		The copy is enqueued asynchronously on this stream.
+		 *	@warning	The memory areas may not overlap. The size of \p dst must be at least the size of \p src.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type, size_t DstExtent, size_t SrcExtent> Stream & memcpy(dev::Span<Type, DstExtent> dst, dev::Span<const std::type_identity_t<Type>, SrcExtent> src)
+		{
+			NS_ASSERT(dst.size() >= src.size());
+
+			return this->memcpy(dst.data(), src.data(), src.size());
+		}
+
+
+		/**
 		 *	@brief		Copies \p count bytes from the memory area pointed to by \p src to the memory area pointed to by \p dst.
 		 *	@param[in]	dst - Destination memory address.
 		 *	@param[in]	src - Source memory address.
@@ -468,6 +522,54 @@ namespace NS_NAMESPACE
 
 
 		/**
+		 *	@brief		Fills all elements of a 1D device span with a constant value.
+		 *	@param[in]	values - Writable device span.
+		 *	@param[in]	value - Value to assign to each element.
+		 *	@param[in]	block_size - CUDA thread block size (default = 256).
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		Filling is enqueued on this stream.
+		 *	@warning	Only available in *.cu files (CUDA compilation required).
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type, size_t Extent> Stream & fill(dev::Span<Type, Extent> values, Type value, int block_size = 256)
+		{
+			return this->fill<Type>(values.data(), value, values.size(), block_size);
+		}
+
+
+		/**
+		 *	@brief		Fills all elements of a 2D device span with a constant value.
+		 *	@param[in]	values - Writable device span.
+		 *	@param[in]	value - Value to assign to each element.
+		 *	@param[in]	block_size - CUDA thread block size (default = 256).
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		Filling is enqueued on this stream.
+		 *	@warning	Only available in *.cu files (CUDA compilation required).
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type> Stream & fill(dev::Span2D<Type> values, Type value, int block_size = 256)
+		{
+			return this->fill<Type>(values.data(), value, values.size(), block_size);
+		}
+
+
+		/**
+		 *	@brief		Fills all elements of a 3D device span with a constant value.
+		 *	@param[in]	values - Writable device span.
+		 *	@param[in]	value - Value to assign to each element.
+		 *	@param[in]	block_size - CUDA thread block size (default = 256).
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		Filling is enqueued on this stream.
+		 *	@warning	Only available in *.cu files (CUDA compilation required).
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type> Stream & fill(dev::Span3D<Type> values, Type value, int block_size = 256)
+		{
+			return this->fill<Type>(values.data(), value, values.size(), block_size);
+		}
+
+
+		/**
 		 *	@brief		Fills device memory with a constant byte value.
 		 *	@param[in]	address - Pointer to device memory.
 		 *	@param[in]	value - Value to fill with (only the least significant byte is used).
@@ -476,6 +578,48 @@ namespace NS_NAMESPACE
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
 		NS_API Stream & memset(void * address, int value, size_t bytes);
+
+
+		/**
+		 *	@brief		Fills all bytes of a 1D device span with a constant byte value.
+		 *	@param[in]	values - Writable device span.
+		 *	@param[in]	value - Value to fill with (only the least significant byte is used).
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		Filling is enqueued on this stream.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type, size_t Extent> Stream & memset(dev::Span<Type, Extent> values, int value)
+		{
+			return this->memset(values.data(), value, values.size_bytes());
+		}
+
+
+		/**
+		 *	@brief		Fills all bytes of a 2D device span with a constant byte value.
+		 *	@param[in]	values - Writable device span.
+		 *	@param[in]	value - Value to fill with (only the least significant byte is used).
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		Filling is enqueued on this stream.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type> Stream & memset(dev::Span2D<Type> values, int value)
+		{
+			return this->memset(values.data(), value, values.size_bytes());
+		}
+
+
+		/**
+		 *	@brief		Fills all bytes of a 3D device span with a constant byte value.
+		 *	@param[in]	values - Writable device span.
+		 *	@param[in]	value - Value to fill with (only the least significant byte is used).
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		Filling is enqueued on this stream.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type> Stream & memset(dev::Span3D<Type> values, int value)
+		{
+			return this->memset(values.data(), value, values.size_bytes());
+		}
 		
 	private:
 

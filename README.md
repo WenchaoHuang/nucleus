@@ -308,6 +308,21 @@ stream.sync();
 bool done = stream.is_idle();
 ```
 
+Use `dev::Span`, `dev::Span2D`, or `dev::Span3D` to pass the size or shape directly to stream operations. `memcpy(dst, src)` copies the entire source to the start of the destination, respecting each span's row and plane strides. The spans must have the same element type and rank. Each destination dimension must be at least as large as the corresponding source dimension, and the memory regions must not overlap.
+
+```cpp
+ns::Array<float> src(allocator, 32);
+ns::Array<float> dst(allocator, 32);
+
+stream.fill(src.span(), 1);
+stream.memcpy(dst.span(), src.cspan());
+stream.fill(src.subspan(0, 20), 0);
+stream.memcpy(dst.subspan(10, 20), src.subspan(0, 20));
+stream.sync();
+```
+
+`fill(span, value)` assigns the value to each element and requires `<nucleus/launch_utils.cuh>` in a `.cu` file. `memset(span, value)` writes the low byte of the value to every byte of the span.
+
 ### `ns::Array<T>` / `ns::Array2D<T>` / `ns::Array3D<T>`
 
 Each array owns its allocation and converts implicitly to a matching device view. `Array<T>` converts to a dynamic `dev::Span<T>`, `Array2D<T>` to `dev::Span2D<T>`, and `Array3D<T>` to `dev::Span3D<T>`. Const arrays provide read-only views. Construct fixed-extent spans explicitly.

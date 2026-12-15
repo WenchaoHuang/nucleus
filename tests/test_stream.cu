@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -48,8 +48,86 @@ __global__ void test_kernel()
 }
 
 
+//!	@brief		Checks typed fills, byte fills and copies between device spans.
+static void test_stream_span()
+{
+	auto device = ns::Runtime::device(0);
+	auto allocator = device->default_allocator();
+	auto & stream = device->default_stream();
+
+	ns::Array<int>		src(allocator, 8);
+	ns::Array<int>		dst(allocator, 12);
+	ns::Array<float>	float_src(allocator, 4);
+	ns::Array<float>	float_dst(allocator, 4);
+	ns::Array2D<int>	src_2d(allocator, 5, 3);
+	ns::Array2D<int>	dst_2d(allocator, 7, 4);
+	ns::Array3D<int>	src_3d(allocator, 5, 3, 2);
+	ns::Array3D<int>	dst_3d(allocator, 7, 4, 3);
+
+	std::vector<int> host_data(dst.size());
+
+	// Copy fixed and dynamic subspans without touching the surrounding elements.
+	stream.fill(src.span<8>(), 7, 32).memset(src.subspan<2>(2), 1);
+	stream.fill(dst.span(), -1).memcpy(dst.subspan(1, 6), src.csubspan<4>(1));
+	stream.memcpy(dst.subspan<3>(7), src.subspan(3, 3));
+	stream.memcpy(host_data.data(), dst.data(), dst.size()).sync();
+
+	const std::vector<int> expected = { -1, 7, 0x01010101, 0x01010101, 7, -1, -1, 0x01010101, 7, 7, -1, -1 };
+	assert(host_data == expected);
+
+	// Deduce the element type from the span when filling with an integer literal.
+	float float_data[4]{};
+
+	stream.fill(float_src.span(), 1.0f).fill(float_src.subspan(1, 2), 0.0f);
+	stream.memcpy(float_dst.span(), float_src.cspan());
+	stream.memcpy(float_data, float_dst.data(), float_dst.size()).sync();
+
+	assert(float_data[0] == 1.0f && float_data[1] == 0.0f);
+	assert(float_data[2] == 0.0f && float_data[3] == 1.0f);
+
+	// The destination has a longer row and an extra row.
+	host_data.resize(dst_2d.size());
+	stream.fill(src_2d.span(), 2).fill(src_2d.span()[1], 3);
+	stream.memset(dst_2d.span(), 1).memcpy(dst_2d.span(), src_2d.cspan());
+	stream.memcpy(host_data.data(), dst_2d.data(), dst_2d.size()).sync();
+
+	for (size_t y = 0; y < dst_2d.height(); y++)
+	{
+		for (size_t x = 0; x < dst_2d.width(); x++)
+		{
+			const bool copied = x < src_2d.width() && y < src_2d.height();
+			const int value = y == 1 ? 3 : 2;
+
+			assert(host_data[y * dst_2d.width() + x] == (copied ? value : 0x01010101));
+		}
+	}
+
+	// Each plane starts at its own span's pitch times its height.
+	host_data.resize(dst_3d.size());
+	stream.fill(src_3d.span(), 4).fill(src_3d.span()[1], 5);
+	stream.memset(dst_3d.span(), 1).memcpy(dst_3d.span(), src_3d.span());
+	stream.memcpy(host_data.data(), dst_3d.data(), dst_3d.size()).sync();
+
+	for (size_t z = 0; z < dst_3d.depth(); z++)
+	{
+		for (size_t y = 0; y < dst_3d.height(); y++)
+		{
+			for (size_t x = 0; x < dst_3d.width(); x++)
+			{
+				const bool copied = x < src_3d.width() && y < src_3d.height() && z < src_3d.depth();
+				const int value = z == 1 ? 5 : 4;
+
+				assert(host_data[(z * dst_3d.height() + y) * dst_3d.width() + x] == (copied ? value : 0x01010101));
+			}
+		}
+	}
+}
+
+
 void test_stream()
 {
+	test_stream_span();
+
 	auto device = ns::Runtime::device(0);
 	auto allocator = device->default_allocator();
 	auto & stream = device->default_stream();
@@ -75,7 +153,7 @@ void test_stream()
 	ns::Image3D<int>	dev_data6(allocator, 2, 5, 10);
 
 	stream.fill(dev_data1.data(), 1, dev_data1.size());
-	stream.memcpy(host_data.data(), dev_data1.data(), dev_data1.size());
+	stream.memcpy(host_data.data(), dev_data1.data(), dev_data1.size()).sync();
 
 	for (size_t i = 0; i < host_data.size(); i++)
 	{
@@ -83,7 +161,7 @@ void test_stream()
 	}
 
 	stream.fill(dev_data2.data(), 2, dev_data2.size());
-	stream.memcpy_2d(host_data.data(), dev_data2.pitch(), dev_data2.data(), dev_data2.pitch(), dev_data2.width(), dev_data2.height());
+	stream.memcpy_2d(host_data.data(), dev_data2.pitch(), dev_data2.data(), dev_data2.pitch(), dev_data2.width(), dev_data2.height()).sync();
 	
 	for (size_t i = 0; i < host_data.size(); i++)
 	{
@@ -91,7 +169,7 @@ void test_stream()
 	}
 
 	stream.fill(dev_data3.data(), 3, dev_data3.size());
-	stream.memcpy_3d(host_data.data(), dev_data3.pitch(), dev_data3.height(), dev_data3.data(), dev_data3.pitch(), dev_data3.height(), dev_data3.width(), dev_data3.height(), dev_data3.depth());
+	stream.memcpy_3d(host_data.data(), dev_data3.pitch(), dev_data3.height(), dev_data3.data(), dev_data3.pitch(), dev_data3.height(), dev_data3.width(), dev_data3.height(), dev_data3.depth()).sync();
 
 	for (size_t i = 0; i < host_data.size(); i++)
 	{
@@ -100,7 +178,7 @@ void test_stream()
 
 	stream.fill(dev_data1.data(), 4, dev_data1.size());
 	stream.memcpy(dev_data4.data(), dev_data1.data(), dev_data1.size());
-	stream.memcpy(host_data.data(), dev_data4.data(), dev_data1.size());
+	stream.memcpy(host_data.data(), dev_data4.data(), dev_data1.size()).sync();
 
 	for (size_t i = 0; i < host_data.size(); i++)
 	{
@@ -109,7 +187,7 @@ void test_stream()
 
 	stream.fill(dev_data2.data(), 5, dev_data2.size());
 	stream.memcpy_2d(dev_data5.data(), dev_data2.data(), dev_data2.pitch(), dev_data2.width(), dev_data2.height());
-	stream.memcpy_2d(host_data.data(), dev_data2.pitch(), dev_data5.data(), dev_data2.width(), dev_data2.height());
+	stream.memcpy_2d(host_data.data(), dev_data2.pitch(), dev_data5.data(), dev_data2.width(), dev_data2.height()).sync();
 
 	for (size_t i = 0; i < host_data.size(); i++)
 	{
@@ -118,7 +196,7 @@ void test_stream()
 
 	stream.fill(dev_data3.data(), 6, dev_data3.size());
 	stream.memcpy_3d(dev_data6.data(), dev_data3.data(), dev_data3.pitch(), dev_data3.height(), dev_data3.width(), dev_data3.height(), dev_data3.depth());
-	stream.memcpy_3d(host_data.data(), dev_data3.pitch(), dev_data3.height(), dev_data6.data(), dev_data3.width(), dev_data3.height(), dev_data3.depth());
+	stream.memcpy_3d(host_data.data(), dev_data3.pitch(), dev_data3.height(), dev_data6.data(), dev_data3.width(), dev_data3.height(), dev_data3.depth()).sync();
 
 	for (size_t i = 0; i < host_data.size(); i++)
 	{
@@ -126,9 +204,9 @@ void test_stream()
 	}
 
 	host_data.assign(100, 7);
-	stream.memcpy_to_symbol(cache, host_data.data(), host_data.size());
+	stream.memcpy_to_symbol(cache, host_data.data(), host_data.size()).sync();
 	host_data.assign(100, 0);
-	stream.memcpy_from_symbol(host_data.data(), cache, host_data.size());
+	stream.memcpy_from_symbol(host_data.data(), cache, host_data.size()).sync();
 
 	for (size_t i = 0; i < host_data.size(); i++)
 	{
