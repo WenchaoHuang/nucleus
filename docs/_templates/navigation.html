@@ -1,0 +1,16 @@
+<nav aria-label="Main navigation">
+	<ul class="bd-navbar-elements navbar-nav">
+		{% for name, doc in [
+			("Overview", root_doc),
+			("Installation", "guide/installation"),
+			("Tutorials", "tutorials/index"),
+			("API reference", "api/index"),
+			("Examples", "guide/examples")
+		] %}
+			{% set active = pagename == doc or (doc.endswith('/index') and pagename.startswith(doc[:-5])) %}
+			<li class="nav-item{% if active %} current active{% endif %}">
+				<a class="nav-link nav-internal" href="{{ pathto(doc) }}"{% if pagename == doc %} aria-current="page"{% endif %}>{{ name }}</a>
+			</li>
+		{% endfor %}
+	</ul>
+</nav>

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="ns-flow" viewBox="0 0 560 182" role="img" aria-labelledby="events-title events-desc">
+	<title id="events-title">The producer signals the consumer</title>
+	<desc id="events-desc">The producer fills the buffer and records ready. The consumer waits for ready, times the square kernel and copies to the host.</desc>
+	<defs>
+		<marker id="event-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+			<path d="M0 0L10 5L0 10Z" fill="currentColor"/>
+		</marker>
+	</defs>
+	<g class="flow-label">
+		<text x="16" y="49">Producer</text>
+		<text x="16" y="131">Consumer</text>
+	</g>
+	<rect x="110" y="24" width="90" height="40" rx="5"/>
+	<rect x="235" y="24" width="90" height="40" rx="5" class="signal"/>
+	<rect x="235" y="106" width="90" height="40" rx="5" class="signal"/>
+	<rect x="358" y="106" width="84" height="40" rx="5"/>
+	<rect x="475" y="106" width="70" height="40" rx="5"/>
+	<g class="flow-operation">
+		<text x="155" y="49">fill(7)</text>
+		<text x="280" y="49">record</text>
+		<text x="280" y="131">wait_for</text>
+		<text x="400" y="131">square</text>
+		<text x="510" y="131">copy</text>
+	</g>
+	<g class="flow-lines" marker-end="url(#event-arrow)">
+		<path d="M201 44H231"/>
+		<path d="M280 65V102" stroke-dasharray="5 3"/>
+		<path d="M326 126H354"/>
+		<path d="M443 126H471"/>
+	</g>
+	<text x="292" y="89" class="flow-note">ready</text>
+	<path class="flow-lines" d="M352 97V88H448V97"/>
+	<text x="400" y="78" class="flow-note" text-anchor="middle">timed</text>
+</svg>

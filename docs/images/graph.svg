@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="ns-flow" viewBox="0 0 550 152" role="img" aria-labelledby="graph-title graph-desc">
+	<title id="graph-title">Four nodes with explicit dependencies</title>
+	<desc id="graph-desc">Two independent initialization nodes both feed the add kernel. Only when the addition is done can the final copy read its output.</desc>
+	<defs>
+		<marker id="graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+			<path d="M0 0L10 5L0 10Z" fill="currentColor"/>
+		</marker>
+	</defs>
+	<rect x="16" y="18" width="135" height="44" rx="5"/>
+	<rect x="16" y="90" width="135" height="44" rx="5"/>
+	<rect x="217" y="54" width="126" height="44" rx="5" class="signal"/>
+	<rect x="396" y="54" width="138" height="44" rx="5"/>
+	<g class="flow-operation">
+		<text x="83" y="45">a ← value</text>
+		<text x="83" y="117">b ← 10</text>
+		<text x="280" y="81">a ← a + b</text>
+		<text x="465" y="81">host ← a</text>
+	</g>
+	<g class="flow-lines" marker-end="url(#graph-arrow)">
+		<path d="M152 40H179L213 67"/>
+		<path d="M152 112H179L213 85"/>
+		<path d="M344 76H392"/>
+	</g>
+</svg>

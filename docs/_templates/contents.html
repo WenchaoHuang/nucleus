@@ -1,0 +1,12 @@
+<nav class="bd-docs-nav bd-links" aria-label="Documentation">
+	<div class="bd-toc-item navbar-nav">
+		<p class="caption" role="heading" aria-level="2">Getting started</p>
+		<ul class="nav bd-sidenav">
+			<li class="toctree-l1{% if pagename == root_doc %} current active{% endif %}">
+				<a class="reference internal{% if pagename == root_doc %} current{% endif %}"
+				   href="{{ pathto(root_doc) }}"{% if pagename == root_doc %} aria-current="page"{% endif %}>Overview</a>
+			</li>
+		</ul>
+		{{ generate_toctree_html("sidebar", startdepth=0, collapse=False, includehidden=True, titles_only=True) }}
+	</div>
+</nav>

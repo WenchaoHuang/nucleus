@@ -27,6 +27,8 @@ Key design goals:
 
 See [Resource and Execution Contracts](#resource-and-execution-contracts) for the responsibilities that remain with the caller, and [Quick Start](#quick-start) for a complete allocation, launch, and readback example.
 
+The [documentation](https://wenchaohuang.github.io/nucleus/) includes [installation instructions](https://wenchaohuang.github.io/nucleus/guide/installation.html), [eight hands-on CUDA tutorials](https://wenchaohuang.github.io/nucleus/tutorials/index.html) and an [API reference](https://wenchaohuang.github.io/nucleus/api/index.html). The [tutorial sources](docs/tutorials/code) and [local preview instructions](docs/README.md) are included in this checkout.
+
 For OptiX ray tracing, see the companion [Gluon](https://github.com/WenchaoHuang/Gluon) library.
 
 ## Features
