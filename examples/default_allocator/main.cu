@@ -70,7 +70,7 @@ int main()
 	stream.launch(transform, grid_size, block_size)(outputs, values, offsets, count);
 
 	std::vector<int> results(count);
-	stream.memcpy(results.data(), outputs.data(), count).sync();
+	stream.memcpy(results, outputs.cspan()).sync();
 
 	for (int result : results)
 	{

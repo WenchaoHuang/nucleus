@@ -22,6 +22,7 @@
 #pragma once
 
 #include "fwd.h"
+#include "span.h"
 #include "image_ptr.h"
 #include <type_traits>
 
@@ -381,6 +382,40 @@ namespace NS_NAMESPACE
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
 		template<typename Type, size_t DstExtent, size_t SrcExtent> Stream & memcpy(dev::Span<Type, DstExtent> dst, dev::Span<const std::type_identity_t<Type>, SrcExtent> src)
+		{
+			NS_ASSERT(dst.size() >= src.size());
+
+			return this->memcpy(dst.data(), src.data(), src.size());
+		}
+
+
+		/**
+		 *	@brief		Copies all elements of a host span to the beginning of a 1D device span.
+		 *	@param[in]	dst - Writable device span.
+		 *	@param[in]	src - Read-only host span.
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		Keep the host storage alive and unchanged until the asynchronous copy completes.
+		 *	@warning	The memory areas may not overlap. The size of \p dst must be at least the size of \p src.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type, size_t Extent> Stream & memcpy(dev::Span<Type, Extent> dst, Span<const Type> src)
+		{
+			NS_ASSERT(dst.size() >= src.size());
+
+			return this->memcpy(dst.data(), src.data(), src.size());
+		}
+
+
+		/**
+		 *	@brief		Copies all elements of a 1D device span to the beginning of a host span.
+		 *	@param[in]	dst - Writable host span.
+		 *	@param[in]	src - Read-only device span.
+		 *	@retval		Stream - Reference to this stream (enables method chaining).
+		 *	@note		Keep the host storage alive and wait for the asynchronous copy to complete before accessing it.
+		 *	@warning	The memory areas may not overlap. The size of \p dst must be at least the size of \p src.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Type, size_t Extent> Stream & memcpy(Span<Type> dst, dev::Span<const Type, Extent> src)
 		{
 			NS_ASSERT(dst.size() >= src.size());
 

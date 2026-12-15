@@ -188,7 +188,7 @@ int main()
 
 	// Copy result back to host and synchronize.
 	std::vector<int> host_result(count);
-	stream.memcpy(host_result.data(), C.data(), C.size());
+	stream.memcpy(host_result, C.cspan());
 	stream.sync();
 
 	return host_result.front() == 3 ? 0 : 1;
@@ -322,6 +322,19 @@ stream.sync();
 ```
 
 `fill(span, value)` assigns the value to each element and requires `<nucleus/launch_utils.cuh>` in a `.cu` file. `memset(span, value)` writes the low byte of the value to every byte of the span.
+
+For a 1D host transfer, pass a device span on one side and an `ns::Span`, `std::span`, or compatible contiguous buffer such as a `std::vector` on the other. The device span determines the element type. Both directions copy the full source range. The destination must already have enough elements.
+
+```cpp
+const std::vector<int> input = { 10, 20, 30, 40 };
+ns::Array<int> buffer(allocator, input.size());
+std::vector<int> output(2);
+
+stream.memcpy(buffer.span(), input);
+stream.memcpy(output, buffer.csubspan(1, 2)).sync();  // output contains 20 and 30
+```
+
+Keep both buffers alive until the copy completes. Avoid temporary host containers and initializer lists. Wait for completion before modifying the source or reading the destination.
 
 ### `ns::Array<T>` / `ns::Array2D<T>` / `ns::Array3D<T>`
 

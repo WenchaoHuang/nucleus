@@ -115,7 +115,7 @@ int main()
 		constexpr int block_size = 256;
 
 		stream.launch(paint_kernel, ns::ceil_div(num_pixels, block_size), block_size)(d_pixels, width, 1.0f / height, t, num_pixels);
-		stream.memcpy(h_pixels.data(), d_pixels.data(), d_pixels.size());
+		stream.memcpy(h_pixels, d_pixels.cspan());
 		stream.sync();
 
 		window.updateImage(h_pixels);

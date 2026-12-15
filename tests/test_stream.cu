@@ -20,6 +20,7 @@
  *	SOFTWARE.
  */
 
+#include <span>
 #include <vector>
 #include <functional>
 #include <nucleus/array.h>
@@ -62,6 +63,36 @@ __global__ void test_kernel()
 	CUDA_for(i, 1);
 
 	printf("device: Happy Nucleus!\n");
+}
+
+
+//!	@brief		Checks host transfers with fixed and dynamic spans, subranges and larger destinations.
+static void test_stream_host_span()
+{
+	auto device = ns::Runtime::device(0);
+	auto & stream = device->default_stream();
+	ns::Array<int> data(device->default_allocator(), 6);
+
+	const int input[] = { 1, 2, 3, 4 };
+	int output[8] = {};
+	const ns::Span<const int, 4> src(input);
+	ns::Span<int, 8> dst(output);
+
+	stream.fill(data.span(), -1).memcpy(data.span<6>(), src);
+	stream.memcpy(dst, data.cspan<6>()).sync();
+	assert(output[0] == 1 && output[1] == 2 && output[2] == 3 && output[3] == 4);
+	assert(output[4] == -1 && output[5] == -1 && output[6] == 0 && output[7] == 0);
+
+	// Copy only the selected ranges and leave the surrounding host elements untouched.
+	int replacement[] = { 0, 5, 6, 0 };
+	stream.memcpy(data.subspan(1, 2), std::span(replacement).subspan<1, 2>());
+	stream.memcpy(dst.subspan(2, 3), data.subspan(1, 2)).sync();
+	assert(output[1] == 2 && output[2] == 5 && output[3] == 6 && output[4] == -1);
+
+	const std::vector<int> values = { 7, 8, 9 };
+	std::vector<int> result(values.size());
+	stream.memcpy(data.span(), values).memcpy(result, data.csubspan(0, values.size())).sync();
+	assert(result == values);
 }
 
 
@@ -172,6 +203,7 @@ void test_stream()
 {
 	test_stream_span();
 	test_stream_image();
+	test_stream_host_span();
 
 	auto device = ns::Runtime::device(0);
 	auto allocator = device->default_allocator();

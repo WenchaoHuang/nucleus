@@ -65,6 +65,9 @@ int main()
 	for (size_t test_count = 256; test_count <= count; test_count <<= 1)
 	{
 		size_t mem_size = test_count * sizeof(int);
+		auto device_span = global.subspan(0, test_count);
+		ns::Span<int> pageable_span(pageable.data(), test_count);
+		ns::Span<int> pinned_span(pinned.data(), test_count);
 
 		if (mem_size >= 1024 * 1024 * 1024)
 			printf(" |%sGB |", to_string_aligned(mem_size / 1024 / 1024 / 1024, 4).c_str());
@@ -84,8 +87,8 @@ int main()
 
 				for (int i = 0; i < samples; i++)
 				{
-					stream.memcpy(pageable.data(), global.data(), test_count);
-					stream.memcpy(global.data(), pageable.data(), test_count);
+					stream.memcpy(pageable_span, device_span);
+					stream.memcpy(device_span, pageable_span);
 				}
 
 				elapsed = timer.get_future();
@@ -99,8 +102,8 @@ int main()
 
 				for (int i = 0; i < samples; i++)
 				{
-					stream.memcpy(pinned.data(), global.data(), test_count);
-					stream.memcpy(global.data(), pinned.data(), test_count);
+					stream.memcpy(pinned_span, device_span);
+					stream.memcpy(device_span, pinned_span);
 				}
 
 				elapsed = timer.get_future();

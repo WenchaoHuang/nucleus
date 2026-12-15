@@ -98,7 +98,7 @@ int main()
 	operation.execute(stream, arena, outputs, second_count);
 
 	std::vector<float> results(second_count);
-	stream.memcpy(results.data(), outputs.data(), second_count).sync();
+	stream.memcpy(results, outputs.csubspan(0, second_count)).sync();
 
 	for (size_t i = 0; i < results.size(); i++)
 	{
