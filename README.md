@@ -520,6 +520,17 @@ The table below lists all available Image, Texture, and Surface type combination
 | 2-D layered mipmapped | `Image2DLayeredLod<T>` | `Texture2DLayeredLod<T>` → `dev::Tex2DLayeredLod<T>` | — |
 | Cubemap layered mipmapped | `ImageCubeLayeredLod<T>` | `TextureCubeLayeredLod<T>` → `dev::TexCubeLayeredLod<T>` | — |
 
+`image.data()` returns an `ImagePtr<T>` (defined in `<nucleus/image_ptr.h>`) at the image origin. Calling `data()` on a const image or `cdata()` on any image gives a read-only `ImagePtr<const T>`. Keep the image alive until the stream finishes using it.
+
+`offset(x, y, z)` and `operator+` return a new image pointer with the same texel type. `operator+=` advances the current position. Image coordinates and copy widths are in texels, while linear memory pitches are in bytes.
+
+```cpp
+// Copy a rectangle between two images, starting at different positions.
+stream.memcpy_2d(dst.data().offset(4, 8), src.cdata().offset(2, 3), width, height);
+```
+
+Use `ptr.handle` or `static_cast<cudaArray_t>(ptr)` when a CUDA API needs the native handle. The handle alone does not include the position.
+
 **Typical usage pattern:**
 
 ```cpp
@@ -530,8 +541,8 @@ The table below lists all available Image, Texture, and Surface type combination
 // 1. Allocate image memory (CUDA array on the device).
 ns::Image2D<float4> image(device->default_allocator(), width, height);
 
-// 2. Upload data via stream.memcpy (host → image).
-stream.memcpy(image.data(), host_pixels.data(), width, height);
+// 2. Upload a packed host image to the CUDA array.
+stream.memcpy_2d(image.data(), host_pixels.data(), width * sizeof(float4), width, height);
 
 // 3. Create a texture bound to the image.
 ns::Sampler sampler;                           // default: linear filter, clamp

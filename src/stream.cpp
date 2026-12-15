@@ -149,7 +149,7 @@ Stream & Stream::memcpy_linear(void * dst, size_t dst_pitch, size_t dst_height, 
 }
 
 
-Stream & Stream::memcpy_linear_image(void * dst, size_t dst_pitch, size_t dst_height, ImageAccessor<void> src_img, size_t width, size_t height, size_t depth)
+Stream & Stream::memcpy_linear_image(void * dst, size_t dst_pitch, size_t dst_height, ImagePtr<const void> src_img, size_t width, size_t height, size_t depth)
 {
 	this->acquire_device_context();
 
@@ -175,7 +175,7 @@ Stream & Stream::memcpy_linear_image(void * dst, size_t dst_pitch, size_t dst_he
 }
 
 
-Stream & Stream::memcpy_image_linear(ImageAccessor<void> dst_img, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth)
+Stream & Stream::memcpy_image_linear(ImagePtr<void> dst_img, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth)
 {
 	this->acquire_device_context();
 
@@ -201,7 +201,7 @@ Stream & Stream::memcpy_image_linear(ImageAccessor<void> dst_img, const void * s
 }
 
 
-Stream & Stream::memcpy_image(ImageAccessor<void> dst_img, ImageAccessor<void> src_img, size_t width, size_t height, size_t depth)
+Stream & Stream::memcpy_image(ImagePtr<void> dst_img, ImagePtr<const void> src_img, size_t width, size_t height, size_t depth)
 {
 	this->acquire_device_context();
 

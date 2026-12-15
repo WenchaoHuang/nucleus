@@ -38,6 +38,23 @@
 *******************************    stream_event    *******************************
 *********************************************************************************/
 
+// Only the destination determines the texel type when copying from an image.
+template<typename Dst, typename Src> concept can_copy_image = requires(ns::Stream & stream, Dst dst, Src src)
+{
+	stream.memcpy(dst, src, 1);
+};
+
+
+static_assert(can_copy_image<int *, ns::ImagePtr<int>>);
+static_assert(!can_copy_image<int *, ns::ImagePtr<void>>);
+static_assert(can_copy_image<int *, ns::ImagePtr<const int>>);
+static_assert(can_copy_image<ns::ImagePtr<int>, const int *>);
+static_assert(!can_copy_image<ns::ImagePtr<const int>, const int *>);
+static_assert(!can_copy_image<ns::ImagePtr<int>, ns::ImagePtr<float>>);
+static_assert(can_copy_image<ns::ImagePtr<int>, ns::ImagePtr<const int>>);
+static_assert(can_copy_image<ns::ImagePtr<void>, ns::ImagePtr<const void>>);
+
+
 __constant__ int cache[100];
 
 __global__ void test_kernel()
@@ -124,9 +141,37 @@ static void test_stream_span()
 }
 
 
+//!	@brief		Copies a rectangle between different image positions and checks the surrounding texels.
+static void test_stream_image()
+{
+	auto device = ns::Runtime::device(0);
+	auto allocator = device->default_allocator();
+	auto & stream = device->default_stream();
+
+	ns::Image3D<int> src(allocator, 4, 3, 2);
+	ns::Image3D<int> dst(allocator, 4, 3, 2);
+	constexpr size_t pitch = 4 * sizeof(int);
+	const int input[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+	const int zeros[24] = {};
+	int output[24] = {};
+
+	stream.memcpy_3d(src.data().offset(0, 0, 1), input, pitch, 2, 4, 2, 1);
+	stream.memcpy_3d(dst.data(), zeros, pitch, 3, 4, 3, 2);
+	stream.memcpy_3d(dst.data() + ns::ulonglong3{ 2, 1, 0 }, src.cdata().offset(1, 0, 1), 2, 2, 1);
+	stream.memcpy_3d(output, pitch, 3, dst.cdata(), 4, 3, 2).sync();
+
+	const int expected[24] = { 0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 6, 7 };
+	for (size_t i = 0; i < dst.width() * dst.height() * dst.depth(); i++)
+	{
+		assert(output[i] == expected[i]);
+	}
+}
+
+
 void test_stream()
 {
 	test_stream_span();
+	test_stream_image();
 
 	auto device = ns::Runtime::device(0);
 	auto allocator = device->default_allocator();

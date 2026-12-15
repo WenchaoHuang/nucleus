@@ -22,7 +22,7 @@
 #pragma once
 
 #include "fwd.h"
-#include "host_types.h"
+#include "image_ptr.h"
 #include <type_traits>
 
 namespace NS_NAMESPACE
@@ -215,14 +215,14 @@ namespace NS_NAMESPACE
 		 *	@param[in]	dst - Destination memory address.
 		 *	@param[in]	dst_pitch - Pitch of destination memory.
 		 *	@param[in]	dst_height - Height of destination memory.
-		 *	@param[in]	src_img - Accessor to the source image.
-		 *	@param[in]	width - Width of matrix transfer (columns).
+		 *	@param[in]	src_img - Read-only image pointer at the source position.
+		 *	@param[in]	width - Width of matrix transfer (texels).
 		 *	@param[in]	height - Height of matrix transfer (rows).
 		 *	@param[in]	depth - Depth of matrix transfer (layers).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy_3d(Type * dst, size_t dst_pitch, size_t dst_height, ImageAccessor<Type> src_img, size_t width, size_t height, size_t depth)
+		template<typename Type> Stream & memcpy_3d(Type * dst, size_t dst_pitch, size_t dst_height, ImagePtr<const std::type_identity_t<Type>> src_img, size_t width, size_t height, size_t depth)
 		{
 			return this->memcpy_linear_image(dst, dst_pitch, dst_height, src_img, width, height, depth);
 		}
@@ -230,17 +230,17 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Copies data between image and linear memory.
-		 *	@param[in]	dst_img - Accessor to the destination image.
+		 *	@param[in]	dst_img - Writable image pointer at the destination position.
 		 *	@param[in]	src - Source memory address.
 		 *	@param[in]	src_pitch - Pitch of source memory.
 		 *	@param[in]	src_height - Height of source memory.
-		 *	@param[in]	width - Width of matrix transfer (columns).
+		 *	@param[in]	width - Width of matrix transfer (texels).
 		 *	@param[in]	height - Height of matrix transfer (rows).
 		 *	@param[in]	depth - Depth of matrix transfer (layers).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy_3d(ImageAccessor<Type> dst_img, const Type * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth)
+		template<typename Type> Stream & memcpy_3d(ImagePtr<Type> dst_img, const Type * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth)
 		{
 			return this->memcpy_image_linear(dst_img, src, src_pitch, src_height, width, height, depth);
 		}
@@ -248,16 +248,16 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Copies data between images.
-		 *	@param[in]	dst_img - Accessor to the destination image.
-		 *	@param[in]	src_img - Accessor to the source image.
-		 *	@param[in]	width - Width of matrix transfer (columns in bytes).
+		 *	@param[in]	dst_img - Writable image pointer at the destination position.
+		 *	@param[in]	src_img - Read-only image pointer at the source position.
+		 *	@param[in]	width - Width of matrix transfer (texels).
 		 *	@param[in]	height - Height of matrix transfer (rows).
 		 *	@param[in]	depth - Depth of matrix transfer (layers).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@warning	The memory areas may not overlap.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy_3d(ImageAccessor<Type> dst_img, ImageAccessor<Type> src_img, size_t width, size_t height, size_t depth)
+		template<typename Type> Stream & memcpy_3d(ImagePtr<Type> dst_img, ImagePtr<const std::type_identity_t<Type>> src_img, size_t width, size_t height, size_t depth)
 		{
 			return this->memcpy_image(dst_img, src_img, width, height, depth);
 		}
@@ -290,13 +290,13 @@ namespace NS_NAMESPACE
 		 *	@brief		Copies data between linear memory and image.
 		 *	@param[in]	dst - Destination memory address.
 		 *	@param[in]	dst_pitch - Pitch of destination memory.
-		 *	@param[in]	src_img - Accessor to the source image.
-		 *	@param[in]	width - Width of matrix transfer (columns).
+		 *	@param[in]	src_img - Read-only image pointer at the source position.
+		 *	@param[in]	width - Width of matrix transfer (texels).
 		 *	@param[in]	height - Height of matrix transfer (rows).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy_2d(Type * dst, size_t dst_pitch, ImageAccessor<Type> src_img, size_t width, size_t height)
+		template<typename Type> Stream & memcpy_2d(Type * dst, size_t dst_pitch, ImagePtr<const std::type_identity_t<Type>> src_img, size_t width, size_t height)
 		{
 			return this->memcpy_linear_image(dst, dst_pitch, 0, src_img, width, height, 1);
 		}
@@ -304,15 +304,15 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Copies data between image and linear memory.
-		 *	@param[in]	dst_img - Accessor to the destination image.
+		 *	@param[in]	dst_img - Writable image pointer at the destination position.
 		 *	@param[in]	src - Source memory address.
 		 *	@param[in]	src_pitch - Pitch of source memory.
-		 *	@param[in]	width - Width of matrix transfer (columns).
+		 *	@param[in]	width - Width of matrix transfer (texels).
 		 *	@param[in]	height - Height of matrix transfer (rows).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy_2d(ImageAccessor<Type> dst_img, const Type * src, size_t src_pitch, size_t width, size_t height)
+		template<typename Type> Stream & memcpy_2d(ImagePtr<Type> dst_img, const Type * src, size_t src_pitch, size_t width, size_t height)
 		{
 			return this->memcpy_image_linear(dst_img, src, src_pitch, 0, width, height, 1);
 		}
@@ -320,16 +320,15 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Copies data between images.
-		 *	@param[in]	dst_img - Accessor to the destination image.
-		 *	@param[in]	src_img - Accessor to the source image.
-		 *	@param[in]	src_pitch - Offset of source image data.
-		 *	@param[in]	width - Width of matrix transfer (columns in bytes).
+		 *	@param[in]	dst_img - Writable image pointer at the destination position.
+		 *	@param[in]	src_img - Read-only image pointer at the source position.
+		 *	@param[in]	width - Width of matrix transfer (texels).
 		 *	@param[in]	height - Height of matrix transfer (rows).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@warning	The memory areas may not overlap.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy_2d(ImageAccessor<Type> dst_img, ImageAccessor<Type> src_img, size_t width, size_t height)
+		template<typename Type> Stream & memcpy_2d(ImagePtr<Type> dst_img, ImagePtr<const std::type_identity_t<Type>> src_img, size_t width, size_t height)
 		{
 			return this->memcpy_image(dst_img, src_img, width, height, 1);
 		}
@@ -410,15 +409,12 @@ namespace NS_NAMESPACE
 		/**
 		 *	@brief		Copies data between linear memory and image.
 		 *	@param[in]	dst - Destination memory address.
-		 *	@param[in]	src_img - Accessor to the source image.
-		 *	@param[in]	srcPosX - x offset of image data.
-		 *	@param[in]	srcPosY - y offset of image data.
-		 *	@param[in]	srcPosZ - z offset of image data.
-		 *	@param[in]	count - number of elements to copy.
+		 *	@param[in]	src_img - Read-only image pointer at the source position.
+		 *	@param[in]	count - Number of texels to copy.
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy(Type * dst, ImageAccessor<Type> src_img, size_t count)
+		template<typename Type> Stream & memcpy(Type * dst, ImagePtr<const std::type_identity_t<Type>> src_img, size_t count)
 		{
 			return this->memcpy_linear_image(dst, 0, 0, src_img, count, 1, 1);
 		}
@@ -426,16 +422,13 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Copies data between image and linear memory.
-		 *	@param[in]	dst_img - Accessor to the destination image.
-		 *	@param[in]	dstPosX - x offset of destination image data.
-		 *	@param[in]	dstPosY - y offset of destination image data.
-		 *	@param[in]	dstPosZ - z offset of destination image data.
+		 *	@param[in]	dst_img - Writable image pointer at the destination position.
 		 *	@param[in]	src - Source memory address.
-		 *	@param[in]	count - number of elements to copy.
+		 *	@param[in]	count - Number of texels to copy.
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy(ImageAccessor<Type> dst_img, const Type * src, size_t count)
+		template<typename Type> Stream & memcpy(ImagePtr<Type> dst_img, const Type * src, size_t count)
 		{
 			return this->memcpy_image_linear(dst_img, src, 0, 0, count, 1, 1);
 		}
@@ -443,14 +436,14 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Copies data between images.
-		 *	@param[in]	dst_img - Accessor to the destination image.
-		 *	@param[in]	src_img - Accessor to the source image.
-		 *	@param[in]	count - number of elements to copy.
+		 *	@param[in]	dst_img - Writable image pointer at the destination position.
+		 *	@param[in]	src_img - Read-only image pointer at the source position.
+		 *	@param[in]	count - Number of texels to copy.
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@warning	The memory areas may not overlap.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy(ImageAccessor<Type> dst_img, ImageAccessor<Type> src_img, size_t count)
+		template<typename Type> Stream & memcpy(ImagePtr<Type> dst_img, ImagePtr<const std::type_identity_t<Type>> src_img, size_t count)
 		{
 			return this->memcpy_image(dst_img, src_img, count, 1, 1);
 		}
@@ -646,41 +639,43 @@ namespace NS_NAMESPACE
 		 *	@param[in]	dst - Destination memory address.
 		 *	@param[in]	dst_pitch - Pitch of destination memory.
 		 *	@param[in]	dst_height - Height of destination memory.
-		 *	@param[in]	src_img - Accessor to the source image.
-		 *	@param[in]	width - Width of matrix transfer (columns).
+		 *	@param[in]	src_img - Read-only image pointer at the source position.
+		 *	@param[in]	width - Width of matrix transfer (texels).
 		 *	@param[in]	height - Height of matrix transfer (rows).
 		 *	@param[in]	depth - Depth of matrix transfer (layers).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		NS_API Stream & memcpy_linear_image(void * dst, size_t dst_pitch, size_t dst_height, ImageAccessor<void> src_img, size_t width, size_t height, size_t depth);
+		NS_API Stream & memcpy_linear_image(void * dst, size_t dst_pitch, size_t dst_height, ImagePtr<const void> src_img, size_t width, size_t height, size_t depth);
 
 
 		/**
 		 *	@brief		Copies data between image and linear memory.
-		 *	@param[in]	dst_img - Accessor to the destination image.
+		 *	@param[in]	dst_img - Writable image pointer at the destination position.
 		 *	@param[in]	src - Source memory address.
 		 *	@param[in]	src_pitch - Pitch of source memory.
 		 *	@param[in]	src_height - Height of source memory.
-		 *	@param[in]	width - Width of matrix transfer (columns).
+		 *	@param[in]	width - Width of matrix transfer (texels).
 		 *	@param[in]	height - Height of matrix transfer (rows).
 		 *	@param[in]	depth - Depth of matrix transfer (layers).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		NS_API Stream & memcpy_image_linear(ImageAccessor<void> dst_img, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth);
+		NS_API Stream & memcpy_image_linear(ImagePtr<void> dst_img, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth);
 
 
 		/**
 		 *	@brief		Copies data between images.
-		 *	@param[in]	dst_img - Accessor to the destination image.
-		 *	@param[in]	src_img - Accessor to the source image.
-		 *	@param[in]	src_pitch - Offset of source image data.
+		 *	@param[in]	dst_img - Writable image pointer at the destination position.
+		 *	@param[in]	src_img - Read-only image pointer at the source position.
+		 *	@param[in]	width - Width of matrix transfer (texels).
+		 *	@param[in]	height - Height of matrix transfer (rows).
+		 *	@param[in]	depth - Depth of matrix transfer (layers).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@warning	The memory areas may not overlap.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		NS_API Stream & memcpy_image(ImageAccessor<void> dst_img, ImageAccessor<void> src_img, size_t width, size_t height, size_t depth);
+		NS_API Stream & memcpy_image(ImagePtr<void> dst_img, ImagePtr<const void> src_img, size_t width, size_t height, size_t depth);
 
 
 		/**

@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -122,11 +122,17 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns accessor to the data.
-		ImageAccessor<Type> data() const { return ImageAccessor<Type>{ image_ }; }
-
 		//!	@brief		Returns the texel format of the image at compile time.
 		static constexpr Format format() { return FormatOf<Type>::value; }
+
+		//!	@brief		Returns a writable image pointer at the image origin.
+		ImagePtr<Type> data() noexcept { return ImagePtr<Type>{ image_ }; }
+
+		//!	@brief		Returns a read-only image pointer at the image origin.
+		ImagePtr<const Type> data() const noexcept { return ImagePtr<const Type>{ image_ }; }
+
+		//!	@brief		Returns a read-only image pointer even for a writable image.
+		ImagePtr<const Type> cdata() const noexcept { return data(); }
 	};
 
 	/*****************************************************************************
@@ -230,11 +236,17 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns accessor to the data.
-		ImageAccessor<Type> data() const { return ImageAccessor<Type>{ image_ }; }
-
 		//!	@brief		Returns the texel format of the image at compile time.
 		static constexpr Format format() { return FormatOf<Type>::value; }
+
+		//!	@brief		Returns a writable image pointer at the image origin.
+		ImagePtr<Type> data() noexcept { return ImagePtr<Type>{ image_ }; }
+
+		//!	@brief		Returns a read-only image pointer at the image origin.
+		ImagePtr<const Type> data() const noexcept { return ImagePtr<const Type>{ image_ }; }
+
+		//!	@brief		Returns a read-only image pointer even for a writable image.
+		ImagePtr<const Type> cdata() const noexcept { return data(); }
 	};
 
 	/*****************************************************************************

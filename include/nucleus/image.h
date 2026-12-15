@@ -23,7 +23,7 @@
 
 #include "fwd.h"
 #include "format.h"
-#include "host_types.h"
+#include "image_ptr.h"
 #include <variant>
 #include <vector>
 
@@ -136,8 +136,14 @@ namespace NS_NAMESPACE
 
 	public:
 
-		//!	@brief		Returns accessor to the data.
-		ImageAccessor<void> data() const { return ImageAccessor<void>{ image_ }; }
+		//!	@brief		Returns a writable image pointer at the image origin.
+		ImagePtr<void> data() noexcept { return ImagePtr<void>{ image_ }; }
+
+		//!	@brief		Returns a read-only image pointer at the image origin.
+		ImagePtr<const void> data() const noexcept { return ImagePtr<const void>{ image_ }; }
+
+		//!	@brief		Returns a read-only image pointer even for a writable image.
+		ImagePtr<const void> cdata() const noexcept { return data(); }
 
 		//!	@brief		Returns CUDA type of this object.
 		cudaArray_t handle() const { return image_; }

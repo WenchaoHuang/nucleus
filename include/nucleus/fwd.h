@@ -146,7 +146,7 @@ namespace NS_NAMESPACE
 	template<typename Type> using Texture2DLayeredLod		= Texture<Image2DLayeredLod, dev::Tex2DLayeredLod, Type>;
 	template<typename Type> using TextureCubeLayeredLod		= Texture<ImageCubeLayeredLod, dev::TexCubeLayeredLod, Type>;
 
-	template<typename Type> struct ImageAccessor;
+	template<typename Type> struct ImagePtr;
 	template<typename... Args> using KernelFunc = void(*)(Args...);
 
 	using AllocPtr			= std::shared_ptr<Allocator>;

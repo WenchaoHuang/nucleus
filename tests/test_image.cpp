@@ -1,4 +1,4 @@
-/**
+﻿/**
  *	Copyright (c) 2025 Wenchao Huang <physhuangwenchao@gmail.com>
  *
  *	Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -26,14 +26,54 @@
 #include <nucleus/image_2d.h>
 #include <nucleus/image_3d.h>
 #include <nucleus/image_cube.h>
+#include <type_traits>
 #include <stdexcept>
+#include <utility>
 
 /*********************************************************************************
 ********************************    test_image    ********************************
 *********************************************************************************/
 
+//!	@brief		Checks that offsets and conversions preserve the texel type and position.
+static void test_image_ptr()
+{
+	using Ptr = ns::ImagePtr<int>;
+	using Input = ns::ImagePtr<const int>;
+
+	static_assert(std::is_aggregate_v<Ptr> && std::is_trivially_copyable_v<Ptr>);
+	static_assert(std::is_same_v<Input::element_type, const int> && std::is_same_v<Input::value_type, int>);
+	static_assert(std::is_convertible_v<Ptr, Input>);
+	static_assert(std::is_convertible_v<Ptr, ns::ImagePtr<void>>);
+	static_assert(std::is_convertible_v<Ptr, ns::ImagePtr<const void>>);
+	static_assert(std::is_convertible_v<Input, ns::ImagePtr<const void>>);
+	static_assert(!std::is_convertible_v<Input, Ptr>);
+	static_assert(!std::is_convertible_v<Input, ns::ImagePtr<void>>);
+	static_assert(!std::is_convertible_v<Ptr, ns::ImagePtr<float>>);
+	static_assert(!std::is_convertible_v<ns::ImagePtr<void>, Ptr>);
+	static_assert(!std::is_convertible_v<Ptr, cudaArray_t>);
+
+	constexpr Ptr origin = { nullptr, { 1, 2, 3 } };
+	constexpr auto point = origin + 1 + ns::ulonglong2{ 2, 3 } + ns::ulonglong3{ 4, 5, 6 };
+	static_assert(std::is_same_v<decltype(point), const Ptr>);
+	static_assert(point.pos.x == 8 && point.pos.y == 10 && point.pos.z == 9);
+	static_assert(std::is_same_v<decltype(Input{}.offset(1, 2, 3)), Input>);
+
+	constexpr ns::ImagePtr<const void> erased = point;
+	static_assert(erased.pos.x == 8 && erased.pos.y == 10 && erased.pos.z == 9);
+
+	Input input = origin;
+	input += 1;
+	input += ns::ulonglong2{ 2, 3 };
+	input += ns::ulonglong3{ 4, 5, 6 };
+	assert(input.pos.x == point.pos.x && input.pos.y == point.pos.y && input.pos.z == point.pos.z);
+	assert(input == nullptr && !input);
+}
+
+
 void test_image()
 {
+	test_image_ptr();
+
 	auto device = ns::Runtime::device(0);
 	auto allocator = device->default_allocator();
 
@@ -85,6 +125,10 @@ void test_image()
 
 	ns::Image2D<int> image5(allocator, 128, 128);
 	static_assert(image5.format() == ns::Format::Int);
+	static_assert(std::is_same_v<decltype(image5.data()), ns::ImagePtr<int>>);
+	static_assert(std::is_same_v<decltype(std::as_const(image5).data()), ns::ImagePtr<const int>>);
+	static_assert(std::is_same_v<decltype(image5.cdata()), ns::ImagePtr<const int>>);
+	assert(static_cast<cudaArray_t>(image5.cdata().offset(1, 2)) == image5.handle());
 	assert(image5.allocator() == allocator);
 	assert(image5.data() != nullptr);
 	assert(image5.height() == 128);
