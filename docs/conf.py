@@ -69,5 +69,11 @@ def package_tutorials(app, exception):
 				archive.write(path, path.name)
 
 
+def add_silicon_preview(app, pagename, templatename, context, doctree):
+	if pagename in ("index", "guide/examples"):
+		app.add_js_file("silicon.js", defer="defer")
+
+
 def setup(app):
+	app.connect("html-page-context", add_silicon_preview)
 	app.connect("build-finished", package_tutorials)

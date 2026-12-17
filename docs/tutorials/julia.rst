@@ -1,7 +1,7 @@
 Render a Julia set
 ==================
 
-Generate the documentation cover image with a single kernel launch. The
+Render the fractal below with a single kernel launch. The
 program uses packed RGB pixels, a two-dimensional device view and a
 binary PPM file. It runs without a window system or an image library.
 

@@ -1,11 +1,16 @@
 Nucleus Documentation
 =====================
 
-.. figure:: images/julia.webp
-	:alt: A Julia set rendered on the GPU, with turquoise spirals surrounding a bright amber band.
-	:figclass: julia
+.. container:: atom
 
-	:doc:`Render this Julia set <tutorials/julia>` with a 2D device array and one CUDA kernel.
+	.. raw:: html
+
+		<div class="atom-player">
+			<img src="_static/silicon.webp" width="1536" height="768"
+				alt="Four teal valence electrons surround a silicon nucleus and two inner electron shells.">
+		</div>
+
+	:ref:`Render Silicon-28 <silicon-28>` with five CUDA kernels on one stream.
 
 Nucleus is a C++20 library for CUDA. It gives your GPU buffers an owner, passes
 typed views to kernels and puts copies and launches on an explicit stream.

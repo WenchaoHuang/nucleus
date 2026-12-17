@@ -13,6 +13,10 @@
 
 Nucleus is an open-source C++20 library that gives CUDA programs clear resource and execution semantics, making GPU code easier to build, compose, and maintain.
 
+[![A silicon nucleus surrounded by fourteen luminous trails](docs/_static/silicon.webp)](https://wenchaohuang.github.io/nucleus/)
+
+[Watch Silicon-28](https://wenchaohuang.github.io/nucleus/) · [Build the animation](https://wenchaohuang.github.io/nucleus/guide/examples.html#silicon-28) · [CUDA source](examples/silicon)
+
 It provides typed memory, RAII ownership, and explicit execution through streams, events, and graphs over the CUDA Runtime API. These building blocks help you connect kernels into applications while keeping resource lifetimes, data movement, and synchronization visible in the code.
 
 The same ownership and execution contracts apply to CUDA code written by hand or with AI assistance. Nucleus makes those contracts easier to express and review; applications remain responsible for kernel correctness, execution dependencies, and performance validation.
@@ -620,7 +624,8 @@ Nucleus/
 │   ├── multi_gpu/              Multi-GPU workload distribution
 │   ├── pinned_memory/          Page-locked (pinned) host memory
 │   ├── random_access/          Texture-based random access
-│   └── scratch_arena/          Reusable temporary memory
+│   ├── scratch_arena/          Reusable temporary memory
+│   └── silicon/                GPU particle animation and video export
 ├── tests/                  # Unit and integration tests
 ├── cmake/                  # CMake helper scripts and export headers
 └── CMakeLists.txt
@@ -647,7 +652,9 @@ cmake --build build
 ./build/examples/customized_allocator/customized_allocator
 ```
 
-> **Note:** Some examples (`julia_set`, `multi_gpu`, `dynamic_texture`) open a graphical window and are currently supported on **Windows only**.
+The [Silicon-28 example](examples/silicon) renders still frames on Linux and Windows and opens a live preview on Windows. The documentation draws the same scene in the browser with WebGL 2. See [Examples](https://wenchaohuang.github.io/nucleus/guide/examples.html#silicon-28) for build and video export instructions.
+
+> **Note:** The windowed examples `julia_set`, `multi_gpu` and `dynamic_texture` are currently supported on **Windows only**.
 
 ## License
 
