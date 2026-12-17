@@ -1,18 +1,91 @@
-/* Keep the theme's navigation, focus indicators and color mode controls. */
-html[data-theme="light"] {
-	--pst-color-primary: #087064;
-	--pst-color-primary-bg: #dcf4ed;
-	--pst-color-link: #066f69;
-	--pst-color-link-hover: #064e4a;
-	--pst-color-link-higher-contrast: #075e57;
+/* Teal marks interactions, blue identifies types and amber picks out values. */
+html[data-theme] {
+	--pst-color-background: #ffffff;
+	--pst-color-on-background: #ffffff;
+	--pst-color-surface: #f2f6f8;
+	--pst-color-border: #d7e2e6;
+	--pst-color-border-muted: #e5edef;
+	--pst-color-shadow: rgb(20 52 66 / 6%);
+	--pst-color-heading: #112c38;
+	--pst-color-text-base: #263f4c;
+	--pst-color-text-muted: #506875;
+	--pst-color-primary: #007566;
+	--pst-color-primary-highlight: #005b51;
+	--pst-color-primary-bg: #daf4ed;
+	--pst-color-info: #146699;
+	--pst-color-info-bg: #e6f3fc;
+	--pst-color-success: #207346;
+	--pst-color-success-bg: #e6f5eb;
+	--pst-color-warning: #a5550c;
+	--pst-color-warning-bg: #fff2da;
+	--pst-color-danger: #b63b32;
+	--pst-color-danger-bg: #ffebe7;
+	--pst-color-target: #ffebbb;
+	--ns-subtle: #f7fafb;
+	--ns-code-bg: #f4f8fa;
+	--ns-code-inline-bg: #ebf7f4;
+	--ns-code-string: #2a714c;
+	--ns-selection: #aeeadf;
 }
 
 html[data-theme="dark"] {
-	--pst-color-primary: #61daca;
-	--pst-color-primary-bg: #163b3c;
-	--pst-color-link: #65ded0;
-	--pst-color-link-hover: #a5f6e3;
-	--pst-color-link-higher-contrast: #8be9d9;
+	--pst-color-background: #0d161e;
+	--pst-color-on-background: #101d26;
+	--pst-color-surface: #172832;
+	--pst-color-border: #2c434e;
+	--pst-color-border-muted: #21353f;
+	--pst-color-shadow: rgb(0 8 14 / 22%);
+	--pst-color-heading: #f0f8fb;
+	--pst-color-text-base: #d4e3ea;
+	--pst-color-text-muted: #a0b6c1;
+	--pst-color-primary: #60dfc7;
+	--pst-color-primary-highlight: #97f4de;
+	--pst-color-primary-bg: #163e3d;
+	--pst-color-info: #80caff;
+	--pst-color-info-bg: #15344b;
+	--pst-color-success: #8bdfaf;
+	--pst-color-success-bg: #173a30;
+	--pst-color-warning: #ffba6b;
+	--pst-color-warning-bg: #402e1b;
+	--pst-color-danger: #ff968b;
+	--pst-color-danger-bg: #452625;
+	--pst-color-target: #58411f;
+	--ns-subtle: #101d26;
+	--ns-code-bg: #12212c;
+	--ns-code-inline-bg: #15332f;
+	--ns-code-string: #a5dda1;
+	--ns-selection: #205855;
+}
+
+/* Connect PyData and Sphinx Design to the same interaction states. */
+html[data-theme] {
+	--pst-heading-color: var(--pst-color-heading);
+	--pst-color-on-surface: var(--pst-color-text-base);
+	--pst-color-secondary: var(--pst-color-primary-highlight);
+	--pst-color-secondary-highlight: var(--pst-color-primary);
+	--pst-color-secondary-bg: var(--pst-color-primary-bg);
+	--pst-color-accent: var(--pst-color-primary);
+	--pst-color-accent-bg: var(--pst-color-primary-bg);
+	--pst-color-link: var(--pst-color-primary);
+	--pst-color-link-hover: var(--pst-color-primary-highlight);
+	--pst-color-link-higher-contrast: var(--pst-color-primary-highlight);
+	--pst-color-inline-code: var(--pst-color-primary-highlight);
+	--pst-color-table: var(--pst-color-text-base);
+	--pst-color-table-heading-bg: var(--pst-color-surface);
+	--pst-color-table-inner-border: var(--pst-color-border-muted);
+	--pst-color-table-outer-border: var(--pst-color-border);
+	--pst-color-table-row-zebra-high-bg: var(--pst-color-background);
+	--pst-color-table-row-zebra-low-bg: var(--ns-subtle);
+	--pst-color-table-row-hover-bg: var(--pst-color-primary-bg);
+	--sd-color-primary-bg: var(--pst-color-primary-bg);
+	--sd-color-secondary-bg: var(--pst-color-primary-bg);
+	--sd-color-card-border: var(--pst-color-border);
+	--sd-color-card-border-hover: var(--pst-color-primary);
+	--sd-color-tabs-label-active: var(--pst-color-primary);
+	--sd-color-tabs-label-hover: var(--pst-color-link-hover);
+	--sd-color-tabs-underline-active: var(--pst-color-primary);
+	--sd-color-tabs-underline-hover: var(--pst-color-primary-bg);
+	--bs-code-color: var(--pst-color-inline-code);
 }
 
 html {
@@ -20,6 +93,42 @@ html {
 	--pst-font-size-h2: clamp(1.55rem, 2.6vw, 2rem);
 	--pst-font-size-h3: 1.4rem;
 	--pst-sidebar-secondary: 15.5rem;
+}
+
+::selection {
+	color: var(--pst-color-heading);
+	background: var(--ns-selection);
+}
+
+.bd-header {
+	box-shadow: 0 1px var(--pst-color-border);
+}
+
+.search-button-field {
+	transition-property: box-shadow;
+}
+
+.bd-sidebar-primary {
+	background-color: var(--ns-subtle);
+}
+
+.bd-sidebar-primary, .bd-sidebar-secondary, .bd-article pre {
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, var(--pst-color-text-muted) 72%, transparent) transparent;
+}
+
+nav.bd-links li > a, .toc-entry a.nav-link {
+	border-radius: 0 0.35rem 0.35rem 0;
+}
+
+nav.bd-links li > a:hover, .toc-entry a.nav-link:hover {
+	background-color: var(--pst-color-surface);
+	text-decoration: none;
+}
+
+nav.bd-links .current > a, .toc-entry a.nav-link:is(.active, [aria-current="true"]) {
+	background-color: var(--pst-color-primary-bg);
+	color: var(--pst-color-link-higher-contrast);
 }
 
 .navbar-brand.logo img.logo__image {
@@ -62,25 +171,141 @@ html {
 	font-weight: 670;
 }
 
-.bd-article .julia {
+.bd-article .julia, .bd-article .atom {
 	margin: 1.35rem 0;
 }
 
-.bd-article .julia img {
+.bd-article .atom {
+	padding: 0;
+	max-width: none;
+}
+
+.bd-article .julia img, .bd-article .atom-player img, .bd-article .atom-player canvas {
+	display: block;
 	width: 100%;
+	height: auto;
 	border-radius: 0.375rem;
 }
 
-.bd-article figure figcaption {
+.bd-article .atom-player {
+	position: relative;
+	margin-bottom: 0.55rem;
+}
+
+.atom-player canvas {
+	position: absolute;
+	inset: 0;
+}
+
+.atom-player button {
+	position: absolute;
+	right: 0.65rem;
+	bottom: 0.65rem;
+	width: 2.25rem;
+	height: 2.25rem;
+	padding: 0;
+	cursor: pointer;
+	background: #070e1bcc;
+	border: 1px solid #ffffff70;
+	border-radius: 50%;
+	color: white;
+}
+
+.atom-player button svg {
+	display: block;
+	margin: auto;
+}
+
+.atom-player button:hover, .atom-player button:focus-visible {
+	color: #8ffce6;
+	border-color: currentColor;
+}
+
+.atom-player button:not(.playing) .pause, .atom-player button.playing .play {
+	display: none;
+}
+
+.bd-article figure figcaption, .bd-article .atom p {
 	color: var(--pst-color-text-muted);
 	font-size: 0.9rem;
 	text-align: left;
 }
 
+.bd-article details.sd-dropdown summary.sd-card-header {
+	--pst-sd-dropdown-color: var(--pst-color-primary);
+	--pst-sd-dropdown-bg-color: var(--pst-color-surface);
+}
+
+.bd-content .sd-tab-set > label {
+	color: var(--pst-color-text-muted);
+	border-radius: 0.375rem 0.375rem 0 0;
+	/* Switch text and background together when the reader changes themes. */
+	transition: none;
+}
+
+.bd-content .sd-tab-set > input:checked:not(:focus-visible) + label {
+	border-color: var(--pst-color-primary) var(--pst-color-border) transparent;
+	border-width: 0.1875rem 1px 0;
+	border-radius: 0.375rem 0.375rem 0 0;
+	transform: translateY(1px);
+}
+
+.bd-content .sd-tab-set .sd-tab-content {
+	border: 1px solid var(--pst-color-border);
+	border-radius: 0 0.375rem 0.375rem 0.375rem;
+}
+
+.bd-article code.literal {
+	background-color: var(--ns-code-inline-bg);
+	border-color: color-mix(in srgb, var(--pst-color-primary) 16%, var(--ns-code-inline-bg));
+}
+
+/* Match Pygments' theme-specific selectors and reuse the colors in C++ signatures. */
+html[data-theme] .highlight {
+	background: transparent;
+	color: var(--pst-color-text-base);
+}
+
 .bd-article div.highlight pre {
+	background-color: var(--ns-code-bg);
+	border-radius: 0.45rem;
 	font-size: 0.875rem;
 	line-height: 1.6;
 	tab-size: 4;
+}
+
+html[data-theme] .highlight :is(.n, .nn, .nx, .w, .p, .pm, .o) {
+	color: inherit;
+}
+
+html[data-theme] :is(.highlight, .sig) :is(.k, .kc, .kd, .kn, .kp, .kr, .ow, .cp, .ne) {
+	color: var(--pst-color-primary);
+	font-weight: 600;
+}
+
+html[data-theme] :is(.highlight, .sig) :is(.kt, .nb, .bp, .nc, .nt, .nf, .fm, .na, .nd, .no, .py, .cpf) {
+	color: var(--pst-color-info);
+}
+
+html[data-theme] :is(.highlight, .sig) :is(.s, .s1, .s2, .sa, .sb, .sc, .dl, .sd, .sh, .si, .sr, .ss, .sx) {
+	color: var(--ns-code-string);
+}
+
+html[data-theme] :is(.highlight, .sig) :is(.l, .m, .mb, .mf, .mh, .mi, .mo, .il, .se, .nv, .vc, .vg, .vi, .vm) {
+	color: var(--pst-color-warning);
+}
+
+html[data-theme] .highlight :is(.c, .c1, .ch, .cm, .cs, .linenos) {
+	color: var(--pst-color-text-muted);
+}
+
+html[data-theme] .highlight .err {
+	color: var(--pst-color-danger);
+}
+
+html[data-theme] .highlight .hll {
+	background-color: var(--pst-color-primary-bg);
+	box-shadow: -0.2rem 0 var(--pst-color-primary);
 }
 
 .bd-article :is(.highlight-bash, .highlight-powershell, .highlight-text) pre {
@@ -99,6 +324,10 @@ html {
 
 .bd-article .table td, .bd-article .table th {
 	vertical-align: top;
+}
+
+.bd-article .table tbody tr:hover {
+	background-color: var(--pst-color-table-row-hover-bg);
 }
 
 .bd-article .table code {

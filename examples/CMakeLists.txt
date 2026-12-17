@@ -21,6 +21,7 @@
 cmake_minimum_required(VERSION 3.18)
 
 # Add samples
+add_subdirectory(silicon)
 add_subdirectory(scratch_arena)
 add_subdirectory(random_access)
 add_subdirectory(pinned_memory)

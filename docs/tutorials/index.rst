@@ -3,8 +3,8 @@ Tutorials
 
 Each lesson is a standalone CUDA C++20 program. Learn the upload, launch and
 readback sequence first, then choose a task. All programs run on one GPU
-without a window system. The last one writes the image on the documentation
-home page.
+without a window system. The last one renders a Julia set. For an animated
+scene, continue with the :ref:`Silicon-28 example <silicon-28>`.
 
 **Get the code** · `Download the complete tutorial project <../nucleus-tutorials.zip>`_
 or use ``docs/tutorials/code`` in the repository. Both contain the same

@@ -1,7 +1,7 @@
 Examples
 ========
 
-The repository ships nine example programs in addition to the eight
+The repository ships ten example programs in addition to the eight
 :doc:`tutorials </tutorials/index>`. The examples focus on specific
 library features and benchmarks. Build them as part of Nucleus itself.
 
@@ -104,8 +104,177 @@ Images and rendering
 	two visible CUDA GPUs. Review :doc:`devices` before extending it.
 
 The windowed ``julia_set``, ``dynamic_texture`` and ``multi_gpu`` targets
-are enabled only by the MSVC build. The other six targets are included
+are enabled only by the MSVC build. The other seven targets are included
 in both the Linux and Windows example builds.
+
+.. _silicon-28:
+
+Silicon-28
+~~~~~~~~~~
+
+:example:`silicon` renders the rotating atom on the :doc:`home page </index>`
+with five CUDA kernels on one stream. After enabling the examples as
+shown above, build the target from the repository root.
+
+.. code-block:: text
+
+	cmake --build build/library --config Release --target silicon
+
+.. tab-set::
+
+	.. tab-item:: Windows
+		:sync: windows
+
+		With the default Visual Studio shared build, run the executable
+		without arguments to open the live preview. Close the window to
+		exit. Pass a frame number to render a still without opening a window.
+
+		.. code-block:: powershell
+
+			.\build\library\Release\silicon.exe
+			.\build\library\Release\silicon.exe 60
+
+	.. tab-item:: Linux
+		:sync: linux
+
+		The Linux executable runs without a display. Omit the frame number
+		to save the first frame, or pass a frame number to select a pose.
+
+		.. code-block:: bash
+
+			./build/library/examples/silicon/silicon 60
+
+Frame 60 shows the scene two seconds into the loop. Look for
+``silicon.ppm`` in the current directory. Each invocation that writes a
+still replaces that file. The RGB image is 1,536 × 768 pixels.
+
+.. dropdown:: Preview the animation and change the orbits
+
+	.. raw:: html
+
+		<div class="atom atom-player">
+			<img src="../_static/silicon.webp" width="1536" height="768"
+				alt="Fourteen luminous trails on three intersecting ellipses surround the silicon-28 nucleus.">
+		</div>
+
+	The :source:`WebGL 2 preview <docs/_static/silicon.js>` shares the CUDA
+	example's 12-second cycle. The nucleus contains 14 orange protons and
+	14 blue neutrons. The three paths echo the Nucleus logo and illustrate
+	the electron counts of a neutral silicon atom. Real electrons occupy
+	quantum states.
+
+	.. list-table::
+		:header-rows: 1
+		:widths: 23 20 29 28
+
+		* - Shell
+		  - Electrons
+		  - Trail color
+		  - Turns per loop
+		* - Inner
+		  - 2
+		  - Gold
+		  - 3
+		* - Middle
+		  - 8
+		  - Ice blue
+		  - 2 in reverse
+		* - Outer
+		  - 4
+		  - Teal
+		  - 1
+
+	In :source:`examples/silicon/scene.cuh`, each entry in ``orbits`` sets the
+	electron count, semi-major axis, eccentricity, two orientation angles,
+	signed turns per loop, starting phase and color. Angles are in radians.
+
+	.. literalinclude:: ../../examples/silicon/scene.cuh
+		:language: cuda
+		:start-at: constexpr float outer
+		:end-at: };
+
+	For the animation, Kepler's equation makes each light speed up as it
+	approaches the nucleus and slow down as it moves away. For a path with
+	``n`` turns per loop, the semi-major axis is ``outer * abs(n)^(-2/3)``.
+	This keeps all three periods consistent with the same central force in
+	the classical model.
+
+	Try changing the middle shell's turn count from ``-2`` to ``2``. Rebuild,
+	render frame 60 and compare the direction of the blue trails. Keep the
+	turns integral to close the loop. Frames 0 and 360 describe the same pose,
+	so the movie contains frames 0 through 359.
+
+.. dropdown:: Follow a frame through the GPU
+
+	:source:`examples/silicon/main.cu` allocates storage once. Each call to
+	``draw`` submits the following operations to the same stream.
+
+	.. literalinclude:: ../../examples/silicon/main.cu
+		:language: cuda
+		:start-at: stream.launch(draw_nucleus
+		:end-at: stream.memcpy(frame
+		:dedent: 2
+
+	#. **Trace the nucleus.** Each pixel starts with the background haze and
+	   circuit traces. Near the center, an orthographic ray tests 28 spheres.
+	   A ``float4`` in ``ns::Array2D`` stores the radiance in its first three
+	   components and the nearest surface depth in its fourth.
+	#. **Draw the trails.** Each of the 14 moving lights uses 32,768 samples.
+	   A sample behind a sphere contributes no light at that pixel. Visible
+	   samples use ``atomicAdd`` so overlapping trails add their intensities.
+	#. **Add dust.** A deterministic seed gives each speck a stable position
+	   and brightness. Objects further from the focal plane spread their light
+	   over more pixels.
+	#. **Downsample.** A surface writes the average light in each 4 × 4 tile
+	   into a 384 × 192 ``ns::Image2D<float4>``.
+	#. **Develop the image.** A texture reads that same image with linear
+	   filtering. The kernel adds a soft glow to the sharp scene, compresses
+	   the highlights and writes one BGRA pixel per thread.
+
+	The order of the launches makes the surface writes visible to the later
+	texture reads. The host receives only finished pixels. The final
+	``sync()`` completes the copy before the window or encoder reads the vector.
+	See :doc:`/tutorials/images` for a smaller exercise using the same image types.
+
+.. dropdown:: Export a loop with FFmpeg
+
+	The ``--render`` option writes 360 raw BGRA frames to standard output.
+	Open a shell in the directory containing the executable and pipe the frames
+	directly to FFmpeg with the ``libx264`` encoder.
+
+	.. tab-set::
+
+		.. tab-item:: Windows
+			:sync: windows
+
+			Use Command Prompt (``cmd.exe``) for the binary pipe.
+
+			.. code-block:: text
+
+				silicon.exe --render | ffmpeg -f rawvideo -pixel_format bgra -video_size 1536x768 -framerate 30 -i pipe:0 ^
+				    -vf scale=1152:576:flags=lanczos:out_color_matrix=bt709 ^
+				    -colorspace bt709 -color_primaries bt709 -color_trc bt709 ^
+				    -c:v libx264 -crf 24 -preset slow -pix_fmt yuv420p -movflags +faststart silicon.mp4
+
+		.. tab-item:: Linux
+			:sync: linux
+
+			.. code-block:: bash
+
+				./silicon --render | ffmpeg -f rawvideo -pixel_format bgra -video_size 1536x768 -framerate 30 -i pipe:0 \
+				    -vf scale=1152:576:flags=lanczos:out_color_matrix=bt709 \
+				    -colorspace bt709 -color_primaries bt709 -color_trc bt709 \
+				    -c:v libx264 -crf 24 -preset slow -pix_fmt yuv420p -movflags +faststart silicon.mp4
+
+	The resulting ``silicon.mp4`` is a 12-second loop at 30 fps, scaled to
+	1,152 × 576. Set your video player to repeat.
+
+	For a site that accepts images only, use FFmpeg to convert the video to
+	an animated WebP that repeats indefinitely.
+
+	.. code-block:: text
+
+		ffmpeg -i silicon.mp4 -vf "fps=25,scale=768:384:flags=lanczos" -c:v libwebp_anim -quality 76 -loop 0 silicon-loop.webp
 
 Find a focused test
 -------------------

@@ -260,3 +260,6 @@ paket-files/
 __pycache__/
 *.pyc
 /build
+
+# Optional local export from examples/silicon
+silicon.mp4
