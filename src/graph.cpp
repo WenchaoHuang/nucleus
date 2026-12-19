@@ -29,6 +29,8 @@
 
 NS_USING_NAMESPACE
 
+static const char pitched_copy_node = 2;
+
 static void check_graph_error(cudaError_t err)
 {
 	if (err != cudaSuccess)
@@ -58,7 +60,7 @@ ExecDep Graph::barrier(Span<const ExecDep> dependencies)
 }
 
 
-ExecDep Graph::memcpy_void(void * dst, const void * src, size_t bytes, Span<const ExecDep> dependencies)
+ExecDep Graph::memcpy(void * dst, const void * src, size_t bytes, Span<const ExecDep> dependencies)
 {
 	if (bytes == 0)
 		return this->barrier(dependencies);
@@ -80,6 +82,71 @@ ExecDep Graph::memcpy_void(void * dst, const void * src, size_t bytes, Span<cons
 				check_graph_error(cudaGraphAddMemcpyNode1D(&node, graph, deps, count, dst, src, bytes, cudaMemcpyDefault));
 			else
 				check_graph_error(cudaGraphMemcpyNodeSetParams1D(node, dst, src, bytes, cudaMemcpyDefault));
+		});
+}
+
+
+ExecDep Graph::memcpy_3d(void * dst, size_t dst_pitch, size_t dst_height, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth, Span<const ExecDep> dependencies)
+{
+	if (width == 0 || height == 0 || depth == 0)
+		return this->barrier(dependencies);
+
+	if (immediate_launch_stream_ != nullptr)
+	{
+		immediate_launch_stream_->memcpy_3d(dst, dst_pitch, dst_height, src, src_pitch, src_height, width, height, depth);
+
+		return ExecDep{ id_, -1 };
+	}
+
+	const size_t params[] = { reinterpret_cast<size_t>(dst), dst_pitch, dst_height, reinterpret_cast<size_t>(src), src_pitch, src_height, width, height, depth };
+
+	return this->record_node(&pitched_copy_node, dependencies, params, sizeof(params),
+		[=](cudaGraph_t graph, cudaGraphNode_t & node, const cudaGraphNode_t * deps, size_t count)
+		{
+			cudaMemcpy3DParms copy = {};
+			copy.dstPtr = { dst, dst_pitch, width, dst_height };
+			copy.srcPtr = { const_cast<void*>(src), src_pitch, width, src_height };
+			copy.extent = { width, height, depth };
+			copy.kind = cudaMemcpyDefault;
+
+			if (node == nullptr)
+				check_graph_error(cudaGraphAddMemcpyNode(&node, graph, deps, count, &copy));
+			else
+				check_graph_error(cudaGraphMemcpyNodeSetParams(node, &copy));
+		});
+}
+
+
+ExecDep Graph::memset(void * address, int value, size_t bytes, Span<const ExecDep> dependencies)
+{
+	if (bytes == 0)
+		return this->barrier(dependencies);
+
+	if (immediate_launch_stream_ != nullptr)
+	{
+		immediate_launch_stream_->memset(address, value, bytes);
+
+		return ExecDep{ id_, -1 };
+	}
+
+	static const char memset_node = 3;
+	const byte pattern = static_cast<byte>(value);
+	const size_t params[] = { reinterpret_cast<size_t>(address), pattern, bytes };
+
+	return this->record_node(&memset_node, dependencies, params, sizeof(params),
+		[=](cudaGraph_t graph, cudaGraphNode_t & node, const cudaGraphNode_t * deps, size_t count)
+		{
+			cudaMemsetParams fill = {};
+			fill.dst = address;
+			fill.value = pattern;
+			fill.elementSize = 1;
+			fill.width = bytes;
+			fill.height = 1;
+
+			if (node == nullptr)
+				check_graph_error(cudaGraphAddMemsetNode(&node, graph, deps, count, &fill));
+			else
+				check_graph_error(cudaGraphMemsetNodeSetParams(node, &fill));
 		});
 }
 
@@ -126,6 +193,8 @@ void Graph::execute(Stream * stream)
 			check_graph_error(cudaGraphCreate(&graph_, 0));
 	}
 
+	bool instantiate = is_topo_chg_ || graph_exec_ == nullptr;
+
 	for (auto & node : nodes_)
 	{
 		if (is_topo_chg_)
@@ -141,10 +210,14 @@ void Graph::execute(Stream * stream)
 		else if (node.modified)
 		{
 			node.apply(graph_, node.graph_node, nullptr, 0);
+
+			// CUDA can change the recorded pitch or extent but cannot update that executable node.
+			if (node.func == &pitched_copy_node)
+				instantiate = true;
 		}
 	}
 
-	if (!is_topo_chg_ && is_param_chg_ && graph_exec_ != nullptr)
+	if (!instantiate && is_param_chg_)
 	{
 		cudaGraphExecUpdateResultInfo result = {};
 
@@ -155,13 +228,13 @@ void Graph::execute(Stream * stream)
 			//	Some parameter changes (e.g. copy direction) require a new executable.
 			cudaGetLastError();
 
-			is_topo_chg_ = true;
+			instantiate = true;
 		}
 		else
 			check_graph_error(err);
 	}
 
-	if (is_topo_chg_ || graph_exec_ == nullptr)
+	if (instantiate)
 	{
 		if (graph_exec_ != nullptr)
 		{

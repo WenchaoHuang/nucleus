@@ -23,6 +23,7 @@
 
 #include "fwd.h"
 #include "span.h"
+#include "copy.h"
 #include <cstring>
 #include <functional>
 #include <vector>
@@ -94,31 +95,118 @@ namespace NS_NAMESPACE
 		 */
 		NS_API ExecDep barrier(Span<const ExecDep> dependencies = {});
 
+	public:	// Byte transfers.
 
 		/**
-		 *	@brief		Sets memory to a specified value across a range, with dependency tracking.
-		 *	@param[in]	values - Pointer to the memory location to set.
-		 *	@param[in]	value - Value to set at the memory location.
-		 *	@param[in]	count - Number of elements to set.
-		 *	@param[in]	dependencies - Dependencies that must be resolved before this operation can start.
-		 *	@return		ExecDep representing the dependency handle for the launched kernel.
+		 *	@brief		Copies bytes between non-overlapping buffers.
+		 *	@note		A zero-length operation preserves its dependencies as a barrier.
 		 */
-		template<typename Type> ExecDep memset(Type * values, Type value, size_t count, Span<const ExecDep> dependencies = {});
+		NS_API ExecDep memcpy(void * dst, const void * src, size_t bytes, Span<const ExecDep> dependencies = {});
+		template<typename Type> ExecDep memcpy(Type*, const Type*, size_t, Span<const ExecDep> = {}) = delete;
 
 
-		/**
-		 *	@brief		Copies memory from source to destination, with dependency tracking.
-		 *	@param[in]	dst - Destination memory address.
-		 *	@param[in]	src - Source memory address.
-		 *	@param[in]	count - Number of elements to copy.
-		 *	@param[in]	dependencies - Dependencies that must be resolved before this operation can start.
-		 *	@return		ExecDep representing the dependency handle for the launched kernel.
-		 */
-		template<typename Type> ExecDep memcpy(Type * dst, const Type * src, size_t count, Span<const ExecDep> dependencies = {})
+		//!	@brief		Copies a rectangle. Both pitches and the width are in bytes.
+		ExecDep memcpy_2d(void * dst, size_t dst_pitch, const void * src, size_t src_pitch, size_t width, size_t height, Span<const ExecDep> dependencies = {})
 		{
-			return this->memcpy_void(dst, src, sizeof(Type) * count, dependencies);
+			return this->memcpy_3d(dst, dst_pitch, height, src, src_pitch, height, width, height, 1, dependencies);
+		}
+		template<typename Type> ExecDep memcpy_2d(Type*, size_t, const Type*, size_t, size_t, size_t, Span<const ExecDep> = {}) = delete;
+
+
+		/**
+		 *	@brief		Copies a box. Both pitches and the width are in bytes.
+		 *	@note		The source and destination heights are the row counts of their full slices.
+		 */
+		NS_API ExecDep memcpy_3d(void * dst, size_t dst_pitch, size_t dst_height, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth, Span<const ExecDep> dependencies = {});
+		template<typename Type> ExecDep memcpy_3d(Type*, size_t, size_t, const Type*, size_t, size_t, size_t, size_t, size_t, Span<const ExecDep> = {}) = delete;
+
+
+		//!	@brief		Repeats the low byte of value across a device buffer. Use fill() to assign elements.
+		NS_API ExecDep memset(void * address, int value, size_t bytes, Span<const ExecDep> dependencies = {});
+
+
+		//!	@brief		Fills every byte of a packed device span.
+		template<typename Type, size_t Extent> ExecDep memset(dev::Span<Type, Extent> values, int value, Span<const ExecDep> dependencies = {}) requires(!std::is_const_v<Type>)
+		{
+			return this->memset(values.data(), value, values.size_bytes(), dependencies);
 		}
 
+		template<typename Type, size_t Width, size_t Height> ExecDep memset(dev::Span2D<Type, Width, Height> values, int value, Span<const ExecDep> dependencies = {}) requires(!std::is_const_v<Type>)
+		{
+			return this->memset(values.data(), value, values.size_bytes(), dependencies);
+		}
+
+		template<typename Type, size_t Width, size_t Height, size_t Depth> ExecDep memset(dev::Span3D<Type, Width, Height, Depth> values, int value, Span<const ExecDep> dependencies = {}) requires(!std::is_const_v<Type>)
+		{
+			return this->memset(values.data(), value, values.size_bytes(), dependencies);
+		}
+
+	public:	// Element operations.
+
+		/**
+		 *	@brief		Copies count elements between non-overlapping buffers.
+		 *	@note		Conversions require a CUDA translation unit and device-accessible pointers.
+		 */
+		template<typename Dst, typename Src> ExecDep copy(Dst * dst, const Src * src, size_t count, Span<const ExecDep> dependencies = {}) requires(!std::is_const_v<Dst> && !std::is_void_v<Dst> && !std::is_void_v<Src>)
+		{
+			return detail::copy_elements(*this, dst, src, count, dependencies);
+		}
+
+
+		//!	@brief		Copies the source elements to the beginning of a writable device span.
+		template<typename Dst, size_t DstExtent, typename Src, size_t SrcExtent>
+		ExecDep copy(dev::Span<Dst, DstExtent> dst, dev::Span<Src, SrcExtent> src, Span<const ExecDep> dependencies = {}) requires(!std::is_const_v<Dst>)
+		{
+			return this->copy(dst.data(), src.data(), src.size(), dependencies);
+		}
+
+
+		//!	@brief		Uploads a host span. Its allocation must remain valid across replays.
+		template<typename Type, size_t Extent> ExecDep copy(dev::Span<Type, Extent> dst, Span<const Type> src, Span<const ExecDep> dependencies = {}) requires(!std::is_const_v<Type> && detail::can_memcpy<Type, Type>)
+		{
+			return this->copy(dst.data(), src.data(), src.size(), dependencies);
+		}
+
+
+		//!	@brief		Downloads a device span. Wait for completion before accessing the host buffer.
+		template<typename Type, size_t Extent> ExecDep copy(Span<Type> dst, dev::Span<const Type, Extent> src, Span<const ExecDep> dependencies = {}) requires(detail::can_memcpy<Type, Type>)
+		{
+			return this->copy(dst.data(), src.data(), src.size(), dependencies);
+		}
+
+
+		/**
+		 *	@brief		Copies the source region to the origin of an equally ranked device view.
+		 *	@warning	The views may not overlap. Each destination dimension must cover the source.
+		 */
+		template<typename Dst, typename DstShape, typename DstLayout, typename DstAccessor,
+			     typename Src, typename SrcShape, typename SrcLayout, typename SrcAccessor>
+		ExecDep copy(dev::MDSpan<Dst, DstShape, DstLayout, DstAccessor> dst, dev::MDSpan<Src, SrcShape, SrcLayout, SrcAccessor> src, Span<const ExecDep> dependencies = {})
+			requires(!std::is_const_v<Dst> && DstShape::rank() == SrcShape::rank())
+		{
+			if constexpr (detail::can_copy_strided<decltype(dst), decltype(src)>)
+				return this->copy_strided(dst.data_handle(), src.data_handle(), detail::CopyRegion(dst, src), sizeof(Dst), dependencies);
+			else
+				return detail::copy_kernel(*this, dst, src, dependencies);
+		}
+
+
+		//!	@brief		Assigns a typed value to count device elements. Include launch_utils.cuh.
+		template<typename Type> ExecDep fill(Type * values, Type value, size_t count, Span<const ExecDep> dependencies = {}, int block_size = 256);
+
+
+		//!	@brief		Assigns a typed value to all elements of a writable device span.
+		template<typename Type, size_t Extent> ExecDep fill(dev::Span<Type, Extent> values, std::type_identity_t<Type> value, Span<const ExecDep> dependencies = {}, int block_size = 256) requires(!std::is_const_v<Type>)
+		{
+			return this->fill<Type>(values.data(), value, values.size(), dependencies, block_size);
+		}
+
+
+		//!	@brief		Fills the logical elements of a writable device view, preserving any padding.
+		template<typename Type, typename Shape, typename Layout, typename Accessor>
+		ExecDep fill(dev::MDSpan<Type, Shape, Layout, Accessor> values, std::type_identity_t<Type> value, Span<const ExecDep> dependencies = {}, int block_size = 256) requires(!std::is_const_v<Type>);
+
+	public:
 
 		/**
 		 *	@brief		Prepares to launch a CUDA kernel with specified parameters and dependencies.
@@ -134,9 +222,6 @@ namespace NS_NAMESPACE
 		 *	@example	graph.launch(KernelAdd, { d1, d2 }, grid_dim, block_dim, shared_mem)(result, a, b, num);
 		 *	@warning	Only available in *.cu files.
 		 */
-	private:
-		template<typename... Args> ExecDep launch_kernel(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem, Args... args);
-	public:
 		template<typename... Args> NS_NODISCARD auto launch(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem = 0);
 		template<typename... Args> NS_NODISCARD auto launch(KernelFunc<Args...> func, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem = 0);
 
@@ -154,8 +239,10 @@ namespace NS_NAMESPACE
 			bool							modified = true;
 		};
 
+		template<typename... Args> ExecDep launch_kernel(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem, Args... args);
+
 		NS_API void cache_dependencies(Span<const ExecDep> dependencies);
-		NS_API ExecDep memcpy_void(void * dst, const void * src, size_t bytes, Span<const ExecDep> dependencies);
+		NS_API ExecDep copy_strided(void * dst, const void * src, const detail::CopyRegion & region, size_t element_size, Span<const ExecDep> dependencies);
 
 		//	Keep the arguments used to recreate a node in sync with its parameter cache.
 		template<typename Func> ExecDep record_node(const void * func, Span<const ExecDep> dependencies, const void * params, size_t bytes, Func apply)

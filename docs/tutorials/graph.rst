@@ -57,12 +57,12 @@ changes, record the operations again with the replacement pointer.
 .. literalinclude:: code/graph.cu
 	:language: cuda
 	:start-at: graph.restart();
-	:end-at: graph.memcpy(
+	:end-at: graph.copy(
 	:dedent: 2
 
 #. ``restart()`` returns the record position to the first node. The
    graph object retains cached information from earlier passes.
-#. Each ``graph.memset`` returns an ``ns::ExecDep`` handle. Leave out the
+#. Each ``graph.fill`` returns an ``ns::ExecDep`` handle. Leave out the
    dependency list to make both nodes roots.
 #. Pass both handles in ``{ left, right }`` before the grid and block
    dimensions. The second pair of parentheses supplies the kernel arguments.
@@ -71,9 +71,9 @@ changes, record the operations again with the replacement pointer.
 
 .. note::
 
-	``Graph::memset(ptr, value, count)`` launches a **typed assignment**
-	kernel. Here ``10`` means the integer 10. The equivalent operation
-	on a stream is ``Stream::fill``. ``Stream::memset`` repeats a byte.
+	``graph.fill(b.span(), 10)`` assigns the integer 10 to each element.
+	``graph.memset(b.span(), 10)`` would set each byte to ``0x0a``, giving
+	``0x0a0a0a0a`` for a 32-bit integer. These units match :doc:`/api/streams`.
 
 4. Submit twice, then change a parameter
 ----------------------------------------

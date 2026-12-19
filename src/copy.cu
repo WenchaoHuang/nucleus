@@ -43,12 +43,19 @@ namespace NS_NAMESPACE::kernel
 }
 
 
-NS_NAMESPACE::Stream & NS_NAMESPACE::Stream::copy_strided(void * dst, const void * src, const detail::CopyRegion & region, size_t element_size)
+// A graph supplies a dependency list to the same transfer or kernel selected for a stream.
+template<typename Target, typename... Dependencies>
+static decltype(auto) copy_strided(Target & target, void * dst, const void * src, const NS_NAMESPACE::detail::CopyRegion & region, size_t element_size, Dependencies... dependencies)
 {
 	const size_t count = region.extent[0] * region.extent[1] * region.extent[2];
 
 	if (count == 0)
-		return *this;
+	{
+		if constexpr (std::is_same_v<Target, NS_NAMESPACE::Stream>)
+			return target;
+		else
+			return target.barrier(dependencies...);
+	}
 
 	// Ignore singleton axes and merge dimensions that are contiguous in both views.
 	size_t axes[3];
@@ -79,7 +86,7 @@ NS_NAMESPACE::Stream & NS_NAMESPACE::Stream::copy_strided(void * dst, const void
 	}
 
 	if (first == rank)
-		return this->memcpy(dst, src, width * element_size);
+		return target.memcpy(dst, src, width * element_size, dependencies...);
 
 	const size_t row = axes[first];
 	const size_t height = region.extent[row];
@@ -89,7 +96,7 @@ NS_NAMESPACE::Stream & NS_NAMESPACE::Stream::copy_strided(void * dst, const void
 	if (dst_pitch >= width && src_pitch >= width)
 	{
 		if (first + 1 == rank)
-			return this->memcpy_2d(dst, dst_pitch * element_size, src, src_pitch * element_size, width * element_size, height);
+			return target.memcpy_2d(dst, dst_pitch * element_size, src, src_pitch * element_size, width * element_size, height, dependencies...);
 
 		// A subvolume keeps the full parent slice stride even if it covers fewer rows.
 		if (first + 2 == rank)
@@ -100,10 +107,23 @@ NS_NAMESPACE::Stream & NS_NAMESPACE::Stream::copy_strided(void * dst, const void
 
 			if (dst_slice % dst_pitch == 0 && src_slice % src_pitch == 0 && dst_slice / dst_pitch >= height && src_slice / src_pitch >= height)
 			{
-				return this->memcpy_3d(dst, dst_pitch * element_size, dst_slice / dst_pitch, src, src_pitch * element_size, src_slice / src_pitch, width * element_size, height, region.extent[plane]);
+				return target.memcpy_3d(dst, dst_pitch * element_size, dst_slice / dst_pitch, src, src_pitch * element_size, src_slice / src_pitch, width * element_size, height, region.extent[plane], dependencies...);
 			}
 		}
 	}
 
-	return this->launch(kernel::copy_strided_bytes, ns::ceil_div(count, 256), 256)(static_cast<byte*>(dst), static_cast<const byte*>(src), region, element_size);
+	return target.launch(NS_NAMESPACE::kernel::copy_strided_bytes, dependencies..., ns::ceil_div(count, 256), 256)(
+		static_cast<NS_NAMESPACE::byte*>(dst), static_cast<const NS_NAMESPACE::byte*>(src), region, element_size);
+}
+
+
+NS_NAMESPACE::Stream & NS_NAMESPACE::Stream::copy_strided(void * dst, const void * src, const detail::CopyRegion & region, size_t element_size)
+{
+	return ::copy_strided(*this, dst, src, region, element_size);
+}
+
+
+NS_NAMESPACE::ExecDep NS_NAMESPACE::Graph::copy_strided(void * dst, const void * src, const detail::CopyRegion & region, size_t element_size, Span<const ExecDep> dependencies)
+{
+	return ::copy_strided(*this, dst, src, region, element_size, dependencies);
 }

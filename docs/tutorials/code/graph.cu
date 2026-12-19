@@ -53,10 +53,10 @@ int main()
 	for (int value : { 2, 5 })
 	{
 		graph.restart();
-		auto left = graph.memset(a.data(), value, count);
-		auto right = graph.memset(b.data(), 10, count);
+		auto left = graph.fill(a.span(), value);
+		auto right = graph.fill(b.span(), 10);
 		auto sum = graph.launch(add, { left, right }, 1, count)(a.span(), b.cspan());
-		graph.memcpy(host.data(), a.data(), count, { sum });
+		graph.copy(host, a.cspan(), { sum });
 
 		for (int replay = 0; replay < 2; replay++)
 		{

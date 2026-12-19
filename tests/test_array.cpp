@@ -22,6 +22,7 @@
 
 #include <vector>
 #include <nucleus/array.h>
+#include <nucleus/graph.h>
 #include <nucleus/device.h>
 #include <nucleus/stream.h>
 #include <nucleus/runtime.h>
@@ -62,6 +63,35 @@ static void test_array_copy()
 		assert(result[i] == expected[i]);
 	for (size_t i = 0; i < 6; ++i)
 		assert(transposed[i] == columns[i]);
+
+	// Change one graph node between a linear copy, pitched copies and a layout conversion.
+	using Shape = dev::Extents<size_t, 2, 3>;
+	using View = dev::MDSpan<int, Shape, dev::LayoutStride>;
+	ns::Graph graph;
+	auto replay = [&](size_t row_stride, size_t column_stride, bool immediate)
+	{
+		graph.restart(immediate ? &stream : nullptr);
+		auto clear = graph.memset(dst.span(), 0);
+		View view(dst.data(), View::mapping_type({}, { row_stride, column_stride }));
+		graph.copy(view, dev::MDSpan<const int, Shape>(src.data()), { clear });
+		graph.execute(&stream);
+		stream.copy(result, dst.data(), 15).sync();
+
+		int reference[15]{};
+		for (size_t y = 0; y < 2; ++y)
+			for (size_t x = 0; x < 3; ++x)
+				reference[y * row_stride + x * column_stride] = values[y * 3 + x];
+
+		for (size_t i = 0; i < 15; ++i)
+			assert(result[i] == reference[i]);
+	};
+
+	replay(3, 1, false);
+	replay(4, 1, false);
+	replay(5, 1, false);
+	replay(1, 2, false);
+	replay(1, 2, true);
+	replay(3, 1, false);
 }
 
 

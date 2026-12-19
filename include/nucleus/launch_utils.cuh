@@ -224,24 +224,35 @@ namespace NS_NAMESPACE
 	}
 
 
-	//!	@brief		Launches an element-wise copy on the calling stream.
-	template<typename Dst, typename Src> auto & Stream::copy_kernel(Dst dst, Src src)
+	namespace detail
 	{
-		return this->launch(kernel::copy<Dst, Src>, ns::ceil_div(src.size(), 256), 256)(dst, src);
+		//!	@brief		Use the same conversion kernel for stream launches and graph nodes.
+		template<typename Target, typename Dst, typename Src, typename... Dependencies>
+		decltype(auto) copy_kernel(Target & target, Dst dst, Src src, Dependencies... dependencies)
+		{
+			return target.launch(kernel::copy<Dst, Src>, dependencies..., ns::ceil_div(src.size(), 256), 256)(dst, src);
+		}
+
+
+		//!	@brief		Packed views with a default accessor can be filled as a single linear range.
+		template<typename Target, typename View, typename... Dependencies>
+		decltype(auto) fill_view(Target & target, View values, typename View::value_type value, int block_size, Dependencies... dependencies)
+		{
+			if constexpr (std::is_same_v<typename View::accessor_type, dev::DefaultAccessor<typename View::element_type>>)
+			{
+				if (values.is_unique() && values.is_exhaustive())
+					return target.template fill<typename View::element_type>(values.data_handle(), value, values.size(), dependencies..., block_size);
+			}
+
+			return target.launch(kernel::fill<View>, dependencies..., ns::ceil_div(values.size(), block_size), block_size)(values, value);
+		}
 	}
 
 
-	//!	@brief		Packed views with a default accessor can be filled as a single linear range.
 	template<typename Type, typename Shape, typename Layout, typename Accessor>
 	Stream & Stream::fill(dev::MDSpan<Type, Shape, Layout, Accessor> values, std::type_identity_t<Type> value, int block_size) requires(!std::is_const_v<Type>)
 	{
-		if constexpr (std::is_same_v<Accessor, dev::DefaultAccessor<Type>>)
-		{
-			if (values.is_unique() && values.is_exhaustive())
-				return this->fill<Type>(values.data_handle(), value, values.size(), block_size);
-		}
-
-		return this->launch(kernel::fill<decltype(values)>, ns::ceil_div(values.size(), block_size), block_size)(values, value);
+		return detail::fill_view(*this, values, value, block_size);
 	}
 
 
@@ -263,15 +274,18 @@ namespace NS_NAMESPACE
 	********************************    Graph    *********************************
 	*****************************************************************************/
 
-	template<typename Type> ExecDep Graph::memset(Type * values, Type value, size_t count, Span<const ExecDep> dependencies)
+	template<typename Type> ExecDep Graph::fill(Type * values, Type value, size_t count, Span<const ExecDep> dependencies, int block_size)
 	{
-		constexpr unsigned int [[maybe_unused]] optimal_block_size_RTX_3080_Ti = 512;
-		constexpr unsigned int [[maybe_unused]] optimal_block_size_RTX_2070_SUPER = 256;
-
-		constexpr int block_size = optimal_block_size_RTX_3080_Ti;
-
 		return this->launch(kernel::memset<Type>, dependencies, ns::ceil_div(count, block_size), block_size)(values, value, count);
 	}
+
+
+	template<typename Type, typename Shape, typename Layout, typename Accessor>
+	ExecDep Graph::fill(dev::MDSpan<Type, Shape, Layout, Accessor> values, std::type_identity_t<Type> value, Span<const ExecDep> dependencies, int block_size) requires(!std::is_const_v<Type>)
+	{
+		return detail::fill_view(*this, values, value, block_size, dependencies);
+	}
+
 
 	template<typename... Args> ExecDep Graph::launch_kernel(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem, Args... args)
 	{

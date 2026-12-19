@@ -23,24 +23,13 @@
 
 #include "fwd.h"
 #include "span.h"
+#include "copy.h"
 #include "image_ptr.h"
-#include "device_mdspan.h"
 #include <type_traits>
 
 namespace NS_NAMESPACE
 {
 	template<typename Type> using HostFunc = void(*)(Type*);
-
-	namespace detail
-	{
-		//!	@brief		Logical sizes and element strides in x, y, z order.
-		struct CopyRegion
-		{
-			size_t	extent[3] = { 1, 1, 1 };
-			size_t	dst_stride[3] = { 1, 1, 1 };
-			size_t	src_stride[3] = { 1, 1, 1 };
-		};
-	}
 
 	/*****************************************************************************
 	********************************    Stream    ********************************
@@ -56,9 +45,6 @@ namespace NS_NAMESPACE
 	private:
 
 		friend class Device;
-
-		template<typename Dst, typename Src> static constexpr bool can_memcpy =
-			std::is_same_v<Dst, std::remove_const_t<Src>> && std::is_trivially_copyable_v<Dst> && !std::is_volatile_v<Dst>;
 
 		/**
 		 *	@brief		Create a default Stream.
@@ -449,10 +435,7 @@ namespace NS_NAMESPACE
 		 */
 		template<typename Dst, typename Src> Stream & copy(Dst * dst, const Src * src, size_t count) requires(!std::is_const_v<Dst> && !std::is_void_v<Dst> && !std::is_void_v<Src>)
 		{
-			if constexpr (can_memcpy<Dst, Src>)
-				return this->memcpy(static_cast<void*>(dst), src, count * sizeof(Dst));
-			else
-				return this->copy_kernel(dev::MDSpan(dst, count), dev::MDSpan(src, count));
+			return detail::copy_elements(*this, dst, src, count);
 		}
 
 
@@ -469,7 +452,7 @@ namespace NS_NAMESPACE
 		 *	@brief		Copies a host span to the beginning of a device span.
 		 *	@warning	Keep the host storage alive and unchanged until the asynchronous copy completes.
 		 */
-		template<typename Type, size_t Extent> Stream & copy(dev::Span<Type, Extent> dst, Span<const Type> src) requires(!std::is_const_v<Type> && can_memcpy<Type, Type>)
+		template<typename Type, size_t Extent> Stream & copy(dev::Span<Type, Extent> dst, Span<const Type> src) requires(!std::is_const_v<Type> && detail::can_memcpy<Type, Type>)
 		{
 			NS_ASSERT(dst.size() >= src.size());
 
@@ -481,7 +464,7 @@ namespace NS_NAMESPACE
 		 *	@brief		Copies a device span to the beginning of a host span.
 		 *	@warning	Keep the host storage alive and wait for the copy to complete before accessing it.
 		 */
-		template<typename Type, size_t Extent> Stream & copy(Span<Type> dst, dev::Span<const Type, Extent> src) requires(can_memcpy<Type, Type>)
+		template<typename Type, size_t Extent> Stream & copy(Span<Type> dst, dev::Span<const Type, Extent> src) requires(detail::can_memcpy<Type, Type>)
 		{
 			NS_ASSERT(dst.size() >= src.size());
 
@@ -507,27 +490,10 @@ namespace NS_NAMESPACE
 				NS_ASSERT(static_cast<size_t>(dst.extent(i)) >= static_cast<size_t>(src.extent(i)));
 			}
 
-			if constexpr (rank <= 3 && can_memcpy<Dst, Src> && std::is_same_v<DstAccessor, dev::DefaultAccessor<Dst>> && std::is_same_v<SrcAccessor, dev::DefaultAccessor<Src>> && decltype(dst)::is_always_strided() && decltype(src)::is_always_strided())
-			{
-				detail::CopyRegion region;
-
-				if constexpr (rank > 0)
-				{
-					for (size_t i = 0; i < rank; ++i)
-					{
-						const size_t dim = rank - 1 - i;
-						region.extent[i] = src.extent(dim);
-						region.dst_stride[i] = dst.stride(dim);
-						region.src_stride[i] = src.stride(dim);
-					}
-				}
-
-				return this->copy_strided(dst.data_handle(), src.data_handle(), region, sizeof(Dst));
-			}
+			if constexpr (detail::can_copy_strided<decltype(dst), decltype(src)>)
+				return this->copy_strided(dst.data_handle(), src.data_handle(), detail::CopyRegion(dst, src), sizeof(Dst));
 			else
-			{
-				return this->copy_kernel(dst, src);
-			}
+				return detail::copy_kernel(*this, dst, src);
 		}
 
 	public:
@@ -627,9 +593,6 @@ namespace NS_NAMESPACE
 
 		//!	@brief		Copies a strided region with the same element representation from C++ or CUDA.
 		NS_API Stream & copy_strided(void * dst, const void * src, const detail::CopyRegion & region, size_t element_size);
-
-		//!	@brief		Instantiates element-wise conversion and custom accessors in launch_utils.cuh.
-		template<typename Dst, typename Src> auto & copy_kernel(Dst dst, Src src);
 
 
 		/**

@@ -25,6 +25,7 @@
 #include <nucleus/device.h>
 #include <nucleus/stream.h>
 #include <nucleus/runtime.h>
+#include <nucleus/array_3d.h>
 #include <nucleus/launch_utils.cuh>
 
 #include <stdexcept>
@@ -32,6 +33,24 @@
 /*********************************************************************************
 ********************************    test_graph    ********************************
 *********************************************************************************/
+
+template<typename Dst, typename Src> concept can_graph_copy = requires(ns::Graph & graph, Dst dst, Src src, ns::ExecDep dep)
+{
+	graph.copy(dst, src, { dep });
+};
+
+template<typename Type> concept can_graph_memcpy = requires(ns::Graph & graph, Type * dst, const Type * src)
+{
+	graph.memcpy(dst, src, 4);
+};
+
+static_assert(can_graph_memcpy<void> && !can_graph_memcpy<int>);
+static_assert(can_graph_copy<dev::Span<float>, dev::Span<const int, 4>>);
+static_assert(can_graph_copy<dev::Span2D<float, 3, 2>, dev::Span2D<const int>>);
+static_assert(!can_graph_copy<dev::Span2D<const int>, dev::Span2D<int>>);
+static_assert(!can_graph_copy<dev::Span2D<int>, dev::Span3D<int>>);
+static_assert(!can_graph_copy<dev::Span<int>, ns::Span<const float>>);
+static_assert(!can_graph_copy<ns::Span<float>, dev::Span<int>>);
 
 __global__ void Test(unsigned int num, unsigned int num2)
 {
@@ -60,12 +79,12 @@ static void test_graph_replay(ns::Stream & stream)
 	{
 		host[2] = 0;
 		graph.restart();
-		auto copy = graph.memcpy(data.data(), host.data() + index, 1);
+		auto copy = graph.copy(data.data(), host.data() + index, 1);
 		auto add = graph.launch(add_value, { copy }, 1, 1)(data.data(), increment);
 		if (extra_node)
 			add = graph.barrier({ add });
 
-		graph.memcpy(host.data() + 2, data.data(), 1, { add });
+		graph.copy(host.data() + 2, data.data(), 1, { add });
 		graph.execute(&stream);
 		stream.sync();
 		if (host[2] != host[index] + increment)
@@ -80,10 +99,12 @@ static void test_graph_replay(ns::Stream & stream)
 	graph.restart();
 	graph.execute(&stream);
 	graph.restart();
-	auto dep = graph.memset(data.data(), 17, 1);
-	dep = graph.memcpy<int>(nullptr, nullptr, 0, { dep });
+	auto dep = graph.fill(data.data(), 17, 1);
+	dep = graph.memcpy(nullptr, nullptr, 0, { dep });
+	dep = graph.memset(nullptr, 1, 0, { dep });
+	dep = graph.fill(data.subspan(1), 0, { dep });
 	dep = graph.launch(add_value, { dep }, 0, 1)(data.data(), 2);
-	graph.memcpy(host.data() + 2, data.data(), 1, { dep, dep });
+	graph.copy(host.data() + 2, data.data(), 1, { dep, dep });
 	graph.execute(&stream);
 	graph.execute(&stream);
 	stream.sync();
@@ -92,7 +113,7 @@ static void test_graph_replay(ns::Stream & stream)
 
 	graph.restart(&stream);
 	graph.launch(add_value, 1, 1)(data.data(), 3);
-	graph.memcpy(host.data() + 2, data.data(), 1);
+	graph.copy(host.data() + 2, data.data(), 1);
 	graph.execute(&stream);
 	stream.sync();
 	if (host[2] != 20)
@@ -101,25 +122,116 @@ static void test_graph_replay(ns::Stream & stream)
 	replay(1, 3, true);
 }
 
+
+//!	@brief		Checks byte counts, element counts, typed conversion and parameter updates.
+static void test_graph_transfers(ns::Stream & stream)
+{
+	auto allocator = stream.device()->default_allocator();
+	auto pinned = std::make_shared<ns::HostAllocator>();
+	ns::Array<int> input(pinned, 4);
+	ns::Array<int> data(allocator, 6);
+	ns::Array<double> converted(allocator, 6);
+	ns::Array<double> result(pinned, 6);
+	ns::Graph graph;
+
+	for (size_t i = 0; i < input.size(); ++i)
+		input[i] = static_cast<int>(i) + 1;
+
+	auto run = [&](int value, bool immediate)
+	{
+		graph.restart(immediate ? &stream : nullptr);
+		auto dep = graph.memset(data.span(), 0x100 + value);
+		dep = graph.copy(data.subspan<4>(1), ns::Span<const int>(input), { dep });
+		dep = graph.fill(data.subspan<2>(2), value, { dep }, 32);
+		dep = graph.memset(data.data() + 4, 0, sizeof(int), { dep });
+		dep = graph.copy(converted.span(), data.cspan(), { dep });
+		graph.copy(ns::Span<double>(result), converted.cspan(), { dep });
+
+		for (int pass = 0; pass < 2; ++pass)
+		{
+			graph.execute(&stream);
+			stream.sync();
+			const int pattern = 0x01010101 * value;
+			const int expected[] = { pattern, input[0], value, value, 0, pattern };
+
+			for (size_t i = 0; i < result.size(); ++i)
+				if (result[i] != expected[i])
+					throw std::runtime_error("Incorrect graph copy or fill");
+		}
+	};
+
+	run(2, false);
+	run(3, false);
+	run(4, true);
+	run(5, false);
+}
+
+
+//!	@brief		Replays pitched copies with changing offsets and preserves the parent slice pitches.
+static void test_graph_subspan(ns::Stream & stream)
+{
+	auto allocator = stream.device()->default_allocator();
+	ns::Array3D<int> src(allocator, 6, 4, 3);
+	ns::Array3D<int> temp(allocator, 7, 5, 4);
+	ns::Array3D<float> dst(allocator, 8, 6, 4);
+	ns::Array<float> result(std::make_shared<ns::HostAllocator>(), dst.size());
+	ns::Graph graph;
+
+	auto run = [&](size_t offset, int value, bool immediate)
+	{
+		graph.restart(immediate ? &stream : nullptr);
+		auto init = graph.fill(src.span(), value);
+		auto plane = graph.fill(src.span()[1], value + 1, { init });
+		auto clear = graph.fill(dst.span(), -1.0f);
+		auto box = temp.subspan(1, 1, 0).subspan<3, ns::dyn, 2>(offset, 1, 1, 2);
+		auto copy = graph.copy(box, src.csubspan<3, 2, 2>(1, 1, 0), { plane });
+		auto patch = graph.fill(box.subspan<1, 2, 2>(1, 0, 0), 42, { copy });
+		auto empty = graph.copy(temp.span(), src.csubspan(6, 0, 0), { patch });
+		auto convert = graph.copy(dst.subspan(offset, 1, 1), box, { empty, clear });
+		graph.memcpy(static_cast<void*>(result.data()), dst.data(), dst.size_bytes(), { convert });
+		graph.execute(&stream);
+		stream.sync();
+
+		for (size_t z = 0; z < dst.depth(); ++z)
+			for (size_t y = 0; y < dst.height(); ++y)
+				for (size_t x = 0; x < dst.width(); ++x)
+				{
+					const bool inside = x >= offset && x < offset + 3 && y >= 1 && y <= 2 && z >= 1 && z <= 2;
+					const int expected = inside ? (x == offset + 1 ? 42 : value + static_cast<int>(z) - 1) : -1;
+					if (result[(z * dst.height() + y) * dst.width() + x] != expected)
+						throw std::runtime_error("Incorrect graph subspan copy or fill");
+				}
+	};
+
+	run(1, 7, false);
+	run(1, 12, false);
+	run(2, 8, false);
+	run(0, 9, true);
+	run(1, 10, false);
+}
+
+
 void test_graph()
 {
 	auto device = ns::Runtime::device(0);
 	auto stream = &device->default_stream();
 
 	test_graph_replay(*stream);
+	test_graph_transfers(*stream);
+	test_graph_subspan(*stream);
 
 	std::vector<int>	input(100, 5);
 	std::vector<int>	output(100);
 
 	ns::Graph graph;
 	graph.restart();
-	auto d1 = graph.memcpy(output.data(), input.data(), input.size());
+	auto d1 = graph.copy(output.data(), input.data(), input.size());
 	auto d2 = graph.barrier({ d1 });
 	auto d3 = graph.launch(Test, { d2 }, 1, 128)(2, 10);
 	auto d4 = graph.launch(Test, { d2 }, 1, 128)(2, 20);
 	auto d5 = graph.launch(Test, { d3 }, 1, 128)(2, 30);
 	auto d6 = graph.launch(Test0, { d2, d3 }, 1, 128)();
-	auto d7 = graph.memcpy(output.data(), input.data(), 1, { d6, d5 });
+	auto d7 = graph.copy(output.data(), input.data(), 1, { d6, d5 });
 
 	graph.execute(stream);
 	graph.execute(stream);
@@ -128,13 +240,13 @@ void test_graph()
 	device->sync();
 
 	graph.restart();
-	d1 = graph.memcpy(output.data(), input.data(), input.size());
+	d1 = graph.copy(output.data(), input.data(), input.size());
 	d2 = graph.barrier({ d1 });
 	d3 = graph.launch(Test, { d2 }, 1, 128)(2, 22);
 	d4 = graph.launch(Test, { d2 }, 1, 128)(2, 20);
 	d5 = graph.launch(Test, { d3 }, 1, 128)(2, 30);
 	d6 = graph.launch(Test0, { d2, d3 }, 1, 128)();
-	d7 = graph.memcpy(output.data(), input.data(), 1, { d5 });
+	d7 = graph.copy(output.data(), input.data(), 1, { d5 });
 	graph.execute(stream);
 
 	device->sync();
