@@ -95,7 +95,7 @@ for a read-only byte view. For a writable byte view, store a mutable
 span in a variable first and pass it to ``ns::as_writable_bytes``.
 
 ``ns::span_cast<U>(span)`` checks binary compatibility and preserves
-source constness. It reinterprets storage without numerical conversion.
+constness and static extents. It reinterprets storage without numerical conversion.
 For a numerical type change use a conversion kernel.
 
 Packed matrices and volumes
@@ -113,15 +113,37 @@ Packed matrices and volumes
 	Own a packed volume constructed with ``(width, height, depth)``,
 	optionally preceded by an allocator. A view has axes ``(z, y, x)``.
 
-.. cpp:class:: template<typename T> ns::dev::Span2D
+.. cpp:class:: template<typename T, size_t Width = dynamic_extent, size_t Height = dynamic_extent> ns::dev::Span2D
 
 	Borrow a packed grid. ``view[y]`` returns a row of type
-	``dev::Span<T>``. The row pitch is ``width() * sizeof(T)`` bytes.
+	``dev::Span<T, Width>``. The row pitch is ``width() * sizeof(T)`` bytes.
 
-.. cpp:class:: template<typename T> ns::dev::Span3D
+.. cpp:class:: template<typename T, size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent> ns::dev::Span3D
 
-	Borrow a packed volume. ``view[z]`` returns a ``dev::Span2D<T>``
-	slice, and ``view[z][y]`` returns a row.
+	Borrow a packed volume. ``view[z]`` returns a
+	``dev::Span2D<T, Width, Height>`` slice, and ``view[z][y]`` returns a row.
+
+Each dimension defaults to ``ns::dynamic_extent``, also spelled ``ns::dyn``.
+Supply just the dynamic sizes or all sizes in width, height, depth order.
+The view stores only the dynamic sizes. Each dimension must fit in
+``uint32_t``, and supplied sizes must match any fixed extents.
+
+.. code-block:: cuda
+
+	ns::Array3D<int> storage(device->default_allocator(), 5, 3, 2);
+	int *data = storage.data();
+	dev::Span2D<int, 5, 3> plane(data);
+	dev::Span2D<int, 5> fixed_width(data, 3);
+	dev::Span2D<int, ns::dyn, 3> fixed_height(data, 5);
+	dev::Span3D<int, ns::dyn, 3> volume(data, 5, 2);
+	auto input = storage.cspan<5, 3, 2>();
+	auto row = input[1][2];  // dev::Span<const int, 5>
+
+Use ``static_width``, ``static_height`` and, for volumes, ``static_depth``
+to query the template dimensions. ``static_extent(d)`` follows index order,
+so ``plane.static_extent(0)`` is 3 and ``plane.static_extent(1)`` is 5.
+Converting a dynamic dimension to a fixed one requires explicit construction.
+Conflicting fixed extents are rejected at compile time.
 
 .. list-table::
 	:header-rows: 1
@@ -139,7 +161,8 @@ Packed matrices and volumes
 	  - ``{24, 6, 1}``
 	  - ``v(z, y, x)``
 
-``span()`` and ``cspan()`` expose packed views. ``mdspan()`` exposes
+``span()`` and ``cspan()`` expose packed views of the entire array.
+Any static extents must match the array's current shape. ``mdspan()`` exposes
 a general row-major view with dynamic ``size_t`` extents. ``reshape``
 changes the dimensions while preserving the total element count and
 allocation. Old views keep the shape captured at construction.

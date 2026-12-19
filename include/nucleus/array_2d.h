@@ -162,14 +162,27 @@ namespace NS_NAMESPACE
 
 	public:	// Views.
 
-		//!	@brief		Returns a writable span over the current 2D allocation.
-		dev::Span2D<Type> span() noexcept { return dev::Span2D<Type>(array_.data(), width(), height()); }
+		/**
+		 *	@brief		Returns a writable span over the current 2D allocation.
+		 * 	@note		Any static extents must match the current shape.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent>
+		dev::Span2D<Type, Width, Height> span() noexcept { return dev::Span2D<Type, Width, Height>(*this); }
 
-		//!	@brief		Returns a read-only span over the current 2D allocation.
-		dev::Span2D<const Type> cspan() const noexcept { return dev::Span2D<const Type>(array_.data(), width(), height()); }
 
-		//!	@brief		Returns a read-only span when accessed through a const array.
-		dev::Span2D<const Type> span() const noexcept { return this->cspan(); }
+		/**
+		 *	@brief		Returns a read-only span over the current 2D allocation.
+		 * 	@note		Any static extents must match the current shape.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent>
+		dev::Span2D<const Type, Width, Height> cspan() const noexcept { return dev::Span2D<const Type, Width, Height>(*this); }
+
+
+		/**
+		 *	@brief		Returns a read-only span when accessed through a const array.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent>
+		dev::Span2D<const Type, Width, Height> span() const noexcept { return this->cspan<Width, Height>(); }
 
 
 		/**

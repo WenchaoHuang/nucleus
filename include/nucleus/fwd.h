@@ -71,12 +71,18 @@ namespace NS_NAMESPACE
 	//!	shortcuts for unsigned char and unsigned char pointer types (same as `std::byte`).
 	using byte = unsigned char;
 
+	//!	@brief		A special value indicating that the extent of a span is dynamic.
+	inline constexpr size_t dynamic_extent = static_cast<size_t>(-1);
+
+	//!	@brief		Short form of `dynamic_extent` for mixed static and dynamic dimensions.
+	inline constexpr size_t dyn = dynamic_extent;
+
 	//	For device objects.
 	namespace dev
 	{
-		template<typename Type, size_t Extent> class Span;
-		template<typename Type> class Span2D;
-		template<typename Type> class Span3D;
+		template<typename Type, size_t Extent = dynamic_extent> class Span;
+		template<typename Type, size_t Width = dynamic_extent, size_t Height = dynamic_extent> class Span2D;
+		template<typename Type, size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent> class Span3D;
 
 		template<typename Type> struct Surf1D;
 		template<typename Type> struct Surf2D;

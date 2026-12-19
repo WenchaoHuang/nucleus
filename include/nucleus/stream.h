@@ -346,7 +346,8 @@ namespace NS_NAMESPACE
 		 *				corresponding dimension of \p src.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy(dev::Span3D<Type> dst, dev::Span3D<const std::type_identity_t<Type>> src)
+		template<typename Type, size_t Width, size_t Height, size_t Depth>
+		Stream & memcpy(dev::Span3D<Type, Width, Height, Depth> dst, dev::Span3D<const std::type_identity_t<Type>> src)
 		{
 			NS_ASSERT(dst.width() >= src.width() && dst.height() >= src.height() && dst.depth() >= src.depth());
 
@@ -364,7 +365,8 @@ namespace NS_NAMESPACE
 		 *				corresponding dimension of \p src.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy(dev::Span2D<Type> dst, dev::Span2D<const std::type_identity_t<Type>> src)
+		template<typename Type, size_t Width, size_t Height>
+		Stream & memcpy(dev::Span2D<Type, Width, Height> dst, dev::Span2D<const std::type_identity_t<Type>> src)
 		{
 			NS_ASSERT(dst.width() >= src.width() && dst.height() >= src.height());
 
@@ -575,7 +577,7 @@ namespace NS_NAMESPACE
 		 *	@warning	Only available in *.cu files (CUDA compilation required).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & fill(dev::Span2D<Type> values, Type value, int block_size = 256)
+		template<typename Type, size_t Width, size_t Height> Stream & fill(dev::Span2D<Type, Width, Height> values, Type value, int block_size = 256)
 		{
 			return this->fill<Type>(values.data(), value, values.size(), block_size);
 		}
@@ -591,7 +593,7 @@ namespace NS_NAMESPACE
 		 *	@warning	Only available in *.cu files (CUDA compilation required).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & fill(dev::Span3D<Type> values, Type value, int block_size = 256)
+		template<typename Type, size_t Width, size_t Height, size_t Depth> Stream & fill(dev::Span3D<Type, Width, Height, Depth> values, Type value, int block_size = 256)
 		{
 			return this->fill<Type>(values.data(), value, values.size(), block_size);
 		}
@@ -630,7 +632,7 @@ namespace NS_NAMESPACE
 		 *	@note		Filling is enqueued on this stream.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memset(dev::Span2D<Type> values, int value)
+		template<typename Type, size_t Width, size_t Height> Stream & memset(dev::Span2D<Type, Width, Height> values, int value)
 		{
 			return this->memset(values.data(), value, values.size_bytes());
 		}
@@ -644,7 +646,7 @@ namespace NS_NAMESPACE
 		 *	@note		Filling is enqueued on this stream.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memset(dev::Span3D<Type> values, int value)
+		template<typename Type, size_t Width, size_t Height, size_t Depth> Stream & memset(dev::Span3D<Type, Width, Height, Depth> values, int value)
 		{
 			return this->memset(values.data(), value, values.size_bytes());
 		}

@@ -165,14 +165,27 @@ namespace NS_NAMESPACE
 
 	public:	// Views.
 
-		//!	@brief		Returns a read-only span when accessed through a const array.
-		dev::Span3D<const Type> span() const noexcept { return this->cspan(); }
+		/**
+		 *	@brief		Returns a writable span over the current 3D allocation.
+		 *	@note		Any static extents must match the current shape.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent>
+		dev::Span3D<Type, Width, Height, Depth> span() noexcept { return dev::Span3D<Type, Width, Height, Depth>(*this); }
 
-		//!	@brief		Returns a writable span over the current 3D allocation.
-		dev::Span3D<Type> span() noexcept { return dev::Span3D<Type>(array_.data(), width(), height(), depth()); }
 
-		//!	@brief		Returns a read-only span over the current 3D allocation.
-		dev::Span3D<const Type> cspan() const noexcept { return dev::Span3D<const Type>(array_.data(), width(), height(), depth()); }
+		/**
+		 *	@brief		Returns a read-only span when accessed through a const array.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent>
+		dev::Span3D<const Type, Width, Height, Depth> span() const noexcept { return this->cspan<Width, Height, Depth>(); }
+
+
+		/**
+		 *	@brief		Returns a read-only span over the current 3D allocation.
+		 *	@note		Any static extents must match the current shape.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent>
+		dev::Span3D<const Type, Width, Height, Depth> cspan() const noexcept { return dev::Span3D<const Type, Width, Height, Depth>(*this); }
 
 
 		/**

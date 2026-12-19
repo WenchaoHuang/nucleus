@@ -135,8 +135,8 @@ static void test_stream_span()
 
 	// The destination has a longer row and an extra row.
 	host_data.resize(dst_2d.size());
-	stream.fill(src_2d.span(), 2).fill(src_2d.span()[1], 3);
-	stream.memset(dst_2d.span(), 1).memcpy(dst_2d.span(), src_2d.cspan());
+	stream.fill(src_2d.span<5>(), 2).fill(src_2d.span<5, 3>()[1], 3);
+	stream.memset(dst_2d.span<7, 4>(), 1).memcpy(dst_2d.span<ns::dyn, 4>(), src_2d.cspan<5, 3>());
 	stream.memcpy(host_data.data(), dst_2d.data(), dst_2d.size()).sync();
 
 	for (size_t y = 0; y < dst_2d.height(); y++)
@@ -152,8 +152,8 @@ static void test_stream_span()
 
 	// Each plane starts at its own span's pitch times its height.
 	host_data.resize(dst_3d.size());
-	stream.fill(src_3d.span(), 4).fill(src_3d.span()[1], 5);
-	stream.memset(dst_3d.span(), 1).memcpy(dst_3d.span(), src_3d.span());
+	stream.fill(src_3d.span<5, 3, 2>(), 4).fill(src_3d.span()[1], 5);
+	stream.memset(dst_3d.span<ns::dyn, 4>(), 1).memcpy(dst_3d.span<7, 4, 3>(), src_3d.span<5>());
 	stream.memcpy(host_data.data(), dst_3d.data(), dst_3d.size()).sync();
 
 	for (size_t z = 0; z < dst_3d.depth(); z++)

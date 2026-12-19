@@ -31,13 +31,13 @@ namespace NS_NAMESPACE
 	template<typename DstType, typename SrcType, size_t Extent> NS_CUDA_CALLABLE
 	dev::Span<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>, Extent> span_cast(dev::Span<SrcType, Extent> span) noexcept;
 
-	//!	@brief		Reinterprets a two-dimensional span and preserves its const qualification.
-	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE
-	dev::Span2D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>> span_cast(dev::Span2D<SrcType> span) noexcept;
+	//!	@brief		Reinterprets a two-dimensional span and preserves its static extents and const qualification.
+	template<typename DstType, typename SrcType, size_t Width, size_t Height> NS_CUDA_CALLABLE
+	dev::Span2D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>, Width, Height> span_cast(dev::Span2D<SrcType, Width, Height> span) noexcept;
 
-	//!	@brief		Reinterprets a three-dimensional span and preserves its const qualification.
-	template<typename DstType, typename SrcType> NS_CUDA_CALLABLE
-	dev::Span3D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>> span_cast(dev::Span3D<SrcType> span) noexcept;
+	//!	@brief		Reinterprets a three-dimensional span and preserves its static extents and const qualification.
+	template<typename DstType, typename SrcType, size_t Width, size_t Height, size_t Depth> NS_CUDA_CALLABLE
+	dev::Span3D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>, Width, Height, Depth> span_cast(dev::Span3D<SrcType, Width, Height, Depth> span) noexcept;
 
 	/*****************************************************************************
 	*******************************    Utility    ********************************

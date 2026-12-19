@@ -25,15 +25,6 @@
 
 namespace NS_NAMESPACE
 {
-	//!	@brief		A special value indicating that the extent of a span is dynamic.
-	inline constexpr size_t dynamic_extent = static_cast<size_t>(-1);
-
-	namespace dev
-	{
-		//!	@brief		A non-owning view over a contiguous sequence of objects.
-		template<typename Type, size_t Extent = dynamic_extent> class Span;
-	}
-
 	//!	@brief		Returns a span viewing the same data as `const byte` (non-modifiable).
 	template<typename Type, size_t Extent> NS_CUDA_CALLABLE constexpr auto as_bytes(const dev::Span<const Type, Extent> & span)
 		noexcept requires (!std::is_volatile_v<Type>) { return span._as_bytes(); }
@@ -47,6 +38,10 @@ namespace NS_NAMESPACE::dev
 {
 	namespace detail
 	{
+		//!	@brief		Checks whether a row or a flattened shape can have the requested extent.
+		template<size_t Extent, size_t... Values> inline constexpr bool compatible_extent =
+			Extent == dynamic_extent || ((Values == dynamic_extent) || ...) || Extent == (Values * ...);
+
 		/*************************************************************************
 		*****************************    SpanBase    *****************************
 		*************************************************************************/
@@ -136,10 +131,12 @@ namespace NS_NAMESPACE::dev
 		NS_CUDA_CALLABLE explicit constexpr Span(const Type * data, size_t size) noexcept : _Base(data, size) { NS_ASSERT(is_dynamic_extent || Extent == size); }
 
 		//!	@brief		Views all rows of a packed 2D span as a read-only sequence.
-		NS_CUDA_CALLABLE explicit constexpr Span(const Span2D<const Type> & rhs) noexcept requires(is_dynamic_extent) : _Base(rhs.data(), rhs.size()) {}
+		template<typename Other, size_t Width, size_t Height> NS_CUDA_CALLABLE explicit constexpr Span(const Span2D<Other, Width, Height> & rhs) noexcept
+			requires(std::is_convertible_v<Other(*)[], const Type(*)[]> && detail::compatible_extent<Extent, Width, Height>) : _Base(rhs.data(), rhs.size()) {}
 
 		//!	@brief		Views all planes of a packed 3D span as a read-only sequence.
-		NS_CUDA_CALLABLE explicit constexpr Span(const Span3D<const Type> & rhs) noexcept requires(is_dynamic_extent) : _Base(rhs.data(), rhs.size()) {}
+		template<typename Other, size_t Width, size_t Height, size_t Depth> NS_CUDA_CALLABLE explicit constexpr Span(const Span3D<Other, Width, Height, Depth> & rhs) noexcept
+			requires(std::is_convertible_v<Other(*)[], const Type(*)[]> && detail::compatible_extent<Extent, Width, Height, Depth>) : _Base(rhs.data(), rhs.size()) {}
 
 		//!	@brief		Constructor for a span with a fixed array.
 		template<size_t N> NS_CUDA_CALLABLE constexpr Span(const Type (&data)[N]) noexcept requires(is_dynamic_extent || Extent == N) : _Base(data, N) {}
@@ -326,10 +323,12 @@ namespace NS_NAMESPACE::dev
 		NS_CUDA_CALLABLE explicit constexpr Span(Type * data, size_t size) noexcept : _ConstBase(data, size) { NS_ASSERT(is_dynamic_extent || Extent == size); }
 
 		//!	@brief		Views all rows of a packed 2D span as a writable sequence.
-		NS_CUDA_CALLABLE explicit constexpr Span(const Span2D<Type> & rhs) noexcept requires(is_dynamic_extent) : _ConstBase(rhs.data(), rhs.size()) {}
+		template<size_t Width, size_t Height> NS_CUDA_CALLABLE explicit constexpr Span(const Span2D<Type, Width, Height> & rhs) noexcept
+			requires(detail::compatible_extent<Extent, Width, Height>) : _ConstBase(rhs.data(), rhs.size()) {}
 
 		//!	@brief		Views all planes of a packed 3D span as a writable sequence.
-		NS_CUDA_CALLABLE explicit constexpr Span(const Span3D<Type> & rhs) noexcept requires(is_dynamic_extent) : _ConstBase(rhs.data(), rhs.size()) {}
+		template<size_t Width, size_t Height, size_t Depth> NS_CUDA_CALLABLE explicit constexpr Span(const Span3D<Type, Width, Height, Depth> & rhs) noexcept
+			requires(detail::compatible_extent<Extent, Width, Height, Depth>) : _ConstBase(rhs.data(), rhs.size()) {}
 
 		//!	@brief		Constructs a span from an array.
 		explicit(!is_dynamic_extent) Span(Array<Type> & arr) noexcept : _ConstBase(arr.data(), arr.size()) { NS_ASSERT(is_dynamic_extent || Extent == arr.size()); }

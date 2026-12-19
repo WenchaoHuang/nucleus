@@ -36,8 +36,11 @@
 
 NS_CUDA_CALLABLE void test_dev_span_nd_func()
 {
+	using ns::dyn;
 	using Plane = dev::MDSpan<int, dev::DExtents<size_t, 2>>;
 	using Volume = dev::MDSpan<int, dev::DExtents<size_t, 3>>;
+	using FixedPlane = dev::Span2D<int, 5, 3>;
+	using FixedVolume = dev::Span3D<int, 5, 3, 2>;
 
 	static_assert(std::is_trivially_copyable_v<dev::Span<int>>);
 	static_assert(std::is_trivially_copyable_v<dev::Span2D<int>>);
@@ -51,6 +54,18 @@ NS_CUDA_CALLABLE void test_dev_span_nd_func()
 	static_assert(!std::is_constructible_v<dev::Span2D<int>, dev::Span2D<const int>>);
 	static_assert(!std::is_constructible_v<dev::Span3D<int>, dev::Span3D<const int>>);
 
+	static_assert(std::is_same_v<dev::Span2D<int, 5>, dev::Span2D<int, 5, ns::dynamic_extent>>);
+	static_assert(std::is_same_v<dev::Span3D<int, dyn, 3>, dev::Span3D<int, ns::dynamic_extent, 3, dyn>>);
+	static_assert(std::is_trivially_copyable_v<FixedPlane> && sizeof(FixedPlane) == sizeof(int *));
+	static_assert(std::is_trivially_copyable_v<FixedVolume> && sizeof(FixedVolume) == sizeof(int *));
+	static_assert(sizeof(dev::Span3D<int, dyn, 3>::extents_type) == 2 * sizeof(uint32_t));
+	static_assert(FixedPlane::rank_dynamic() == 0 && FixedPlane::static_extent(0) == 3 && FixedPlane::static_extent(1) == 5);
+	static_assert(FixedVolume::static_width == 5 && FixedVolume::static_height == 3 && FixedVolume::static_depth == 2);
+	static_assert(dev::Span3D<int, dyn, 3>::rank_dynamic() == 2 && dev::Span3D<int, dyn, 3>::static_width == dyn);
+	static_assert(!std::is_default_constructible_v<FixedPlane> && !std::is_default_constructible_v<FixedVolume>);
+	static_assert(!std::is_constructible_v<FixedPlane, int *, int>);
+	static_assert(!std::is_constructible_v<dev::Span3D<int, dyn, 3>, int *, int>);
+
 	/*****************************************************************************
 	**********************    Constructors and Observers    **********************
 	*****************************************************************************/
@@ -63,6 +78,31 @@ NS_CUDA_CALLABLE void test_dev_span_nd_func()
 	static_assert(empty_plane.empty() && empty_plane.width() == 0 && empty_plane.height() == 0);
 	static_assert(empty_volume.empty() && empty_volume.depth() == 0 && empty_volume.size() == 0);
 
+	// Only the dynamic dimensions are supplied, in width, height, depth order.
+	constexpr dev::Span2D<int, dyn, 3> empty_rows;
+	constexpr dev::Span3D<int, 5, dyn, 2> empty_layers = nullptr;
+	constexpr FixedPlane fixed_plane(nullptr);
+	constexpr FixedVolume fixed_volume(nullptr);
+
+	static_assert(empty_rows.width() == 0 && empty_rows.height() == 3 && empty_rows.empty());
+	static_assert(empty_layers.width() == 5 && empty_layers.height() == 0 && empty_layers.depth() == 2);
+	static_assert(fixed_plane.empty() && fixed_plane.size() == 15 && fixed_plane.pitch() == 5 * sizeof(int));
+	static_assert(fixed_volume.empty() && fixed_volume.size() == 30 && fixed_volume.mapping()(1, 2, 4) == 29);
+	static_assert(FixedPlane(nullptr, 5, 3).extents() == fixed_plane.extents());
+	static_assert(FixedVolume(nullptr, 5, 3, 2).extents() == fixed_volume.extents());
+	static_assert(dev::Span2D<int>(nullptr, 5, 3).extents() == fixed_plane.extents());
+	static_assert(dev::Span2D<int, 5>(nullptr, 3).extents() == fixed_plane.extents());
+	static_assert(dev::Span2D<int, dyn, 3>(nullptr, 5).extents() == fixed_plane.extents());
+	static_assert(dev::Span3D<int>(nullptr, 5, 3, 2).extents() == fixed_volume.extents());
+	static_assert(dev::Span3D<int, 5>(nullptr, 3, 2).extents() == fixed_volume.extents());
+	static_assert(dev::Span3D<int, dyn, 3>(nullptr, 5, 2).extents() == fixed_volume.extents());
+	static_assert(dev::Span3D<int, dyn, dyn, 2>(nullptr, 5, 3).extents() == fixed_volume.extents());
+	static_assert(dev::Span3D<int, 5, 3>(nullptr, 2).extents() == fixed_volume.extents());
+	static_assert(dev::Span3D<int, 5, dyn, 2>(nullptr, 3).extents() == fixed_volume.extents());
+	static_assert(dev::Span3D<int, dyn, 3, 2>(nullptr, 5).extents() == fixed_volume.extents());
+	static_assert(dev::Span3D<int, dyn, 3>(nullptr, 5, 3, 2).extents() == fixed_volume.extents());
+	static_assert(dev::Span2D<int, 0, 3>(nullptr).size() == 0);
+
 	// Multiply the extents in size_t even though each dimension fits in uint32_t.
 	constexpr dev::Span2D<int> large_plane(nullptr, 65536, 65536);
 	constexpr dev::Span3D<int> large_volume(nullptr, 65536, 65536, 2);
@@ -71,6 +111,7 @@ NS_CUDA_CALLABLE void test_dev_span_nd_func()
 	static_assert(wide_row.pitch() == (size_t{ 1 } << 32));
 	static_assert(large_plane.size() == size_t{ 65536 } * 65536);
 	static_assert(large_volume.stride(0) == large_plane.size());
+	static_assert(dev::Span3D<int, 65536, 65536>(nullptr, 2).stride(0) == large_plane.size());
 	static_assert(large_volume.size() == 2 * large_plane.size());
 	static_assert(large_volume.mapping()(1, 2, 3) == large_plane.size() + 2 * 65536 + 3);
 
@@ -133,12 +174,45 @@ NS_CUDA_CALLABLE void test_dev_span_nd_func()
 	NS_ASSERT(slice[2][3] == 19 && slice[pixel] == 19 && data[28] == 19);
 	NS_ASSERT(line[2] == 23 && data[27] == 23);
 
+	FixedVolume voxels(data);
+	const dev::Span3D<const int, 5, dyn, 2> mixed = voxels;
+
+	static_assert(std::is_same_v<decltype(voxels[0]), FixedPlane>);
+	static_assert(std::is_same_v<decltype(voxels[0][0]), dev::Span<int, 5>>);
+	static_assert(std::is_same_v<decltype(mixed[0]), dev::Span2D<const int, 5>>);
+	static_assert(std::is_same_v<decltype(mixed[0][0]), dev::Span<const int, 5>>);
+	static_assert(std::is_same_v<decltype(mixed[0][0][0]), const int &>);
+	NS_ASSERT(voxels[1][2].data() == data + 25 && mixed[1][2][4] == 17);
+	NS_ASSERT(&mixed(1, 2, 3) == &voxels[1][2][3] && mixed[voxel] == 17);
+
 	/*****************************************************************************
 	*****************************    Conversions    ******************************
 	*****************************************************************************/
 
 	[[maybe_unused]] Plane matrix = plane;
 	[[maybe_unused]] Volume tensor = volume;
+
+	static_assert(std::is_convertible_v<FixedPlane, dev::Span2D<const int, 5>>);
+	static_assert(std::is_convertible_v<FixedVolume, dev::Span3D<int>>);
+	static_assert(std::is_convertible_v<dev::MDSpan<int, dev::Extents<size_t, 3, 5>>, FixedPlane>);
+	static_assert(std::is_convertible_v<FixedVolume, dev::MDSpan<const int, dev::Extents<size_t, 2, 3, 5>>>);
+	static_assert(std::is_constructible_v<FixedPlane, dev::Span2D<int, 5>> && !std::is_convertible_v<dev::Span2D<int, 5>, FixedPlane>);
+	static_assert(std::is_constructible_v<FixedVolume, Volume> && !std::is_convertible_v<Volume, FixedVolume>);
+	static_assert(!std::is_constructible_v<FixedPlane, dev::Span2D<int, 6>>);
+	static_assert(!std::is_constructible_v<FixedPlane, dev::MDSpan<int, dev::Extents<size_t, 5, 3>>>);
+	static_assert(!std::is_constructible_v<FixedVolume, dev::Span3D<int, dyn, dyn, 3>>);
+	static_assert(!std::is_constructible_v<FixedVolume, decltype(mixed)>);
+	static_assert(!std::is_constructible_v<FixedPlane, dev::Span<int, 5>>);
+	static_assert(!std::is_constructible_v<FixedPlane, FixedVolume>);
+	static_assert(!std::is_constructible_v<FixedVolume, FixedPlane>);
+	static_assert(!std::is_constructible_v<dev::Span<int, 14>, FixedPlane>);
+
+	const dev::Span<const int, 30> fixed_flat(voxels);
+	dev::Span2D<int, 5, 6> fixed_stack(voxels);
+	dev::Span3D<int, 5, 3, 1> fixed_single(voxels[1]);
+
+	NS_ASSERT(fixed_flat[29] == 17 && fixed_stack[5][3] == 19 && fixed_single[0][2][2] == 23);
+	NS_ASSERT(FixedVolume(tensor)[1][2].data() == FixedPlane(plane)[2].data());
 
 	dev::Span<int> flat(volume);
 	dev::Span2D<int> stacked(volume);
@@ -155,9 +229,14 @@ NS_CUDA_CALLABLE void test_dev_span_nd_func()
 	auto fixed = ns::span_cast<float>(dev::Span<const int, 5>(row.data(), 5));
 	auto image = ns::span_cast<float>(plane);
 	auto layers = ns::span_cast<float>(input);
+	auto fixed_image = ns::span_cast<float>(voxels[1]);
+	auto mixed_layers = ns::span_cast<float>(mixed);
 
 	static_assert(std::is_same_v<decltype(fixed), dev::Span<const float, 5>>);
 	static_assert(std::is_same_v<decltype(layers), dev::Span3D<const float>>);
+	static_assert(std::is_same_v<decltype(fixed_image), dev::Span2D<float, 5, 3>>);
+	static_assert(std::is_same_v<decltype(mixed_layers), dev::Span3D<const float, 5, dyn, 2>>);
+	NS_ASSERT(fixed_image.data() == reinterpret_cast<float*>(data + 15) && mixed_layers.extents() == volume.extents());
 	NS_ASSERT(values.width() == 5 && values.data() == reinterpret_cast<float*>(row.data()));
 	NS_ASSERT(image.extents() == plane.extents() && layers.extents() == volume.extents());
 	NS_ASSERT(layers.data() == reinterpret_cast<const float*>(input.data()));
@@ -187,6 +266,16 @@ __global__ void test_dev_span_nd_kernel(dev::Span3D<int> volume, dev::Span2D<int
 }
 
 
+//!	@brief		Passes a fully static volume and a partial shape by value to a kernel.
+__global__ void test_dev_span_nd_fixed_kernel(dev::Span3D<const int, 5, 3, 2> volume, dev::Span2D<int, ns::dyn, 3> output)
+{
+	const auto x = threadIdx.x;
+	const auto y = threadIdx.y;
+
+	output[y][x] += volume[1][y][x];
+}
+
+
 void test_dev_span_nd()
 {
 	test_dev_span_nd_func();
@@ -199,11 +288,16 @@ void test_dev_span_nd()
 
 	static_assert(std::is_same_v<decltype(volume.cspan()), dev::Span3D<const int>>);
 	static_assert(std::is_same_v<decltype(output.cspan()), dev::Span2D<const int>>);
+	static_assert(std::is_same_v<decltype(std::as_const(volume).span<5, 3>()), dev::Span3D<const int, 5, 3>>);
+	static_assert(std::is_same_v<decltype(std::as_const(output).span<5, 3>()), dev::Span2D<const int, 5, 3>>);
+	static_assert(!std::is_convertible_v<ns::Array2D<int> &, dev::Span2D<int, 5>>);
+	static_assert(!std::is_convertible_v<const ns::Array3D<int> &, dev::Span3D<const int, 5, 3, 2>>);
 
 	int result[15]{};
 	int layers[30]{};
 
 	stream.launch(test_dev_span_nd_kernel, 1, dim3(5, 3))(volume, output);
+	stream.launch(test_dev_span_nd_fixed_kernel, 1, dim3(5, 3))(volume.cspan<5, 3, 2>(), output.span<ns::dyn, 3>());
 	stream.memcpy(layers, volume.data(), 30);
 	stream.memcpy(result, output.data(), 15).sync();
 
@@ -211,7 +305,7 @@ void test_dev_span_nd()
 	{
 		const int value = i / 5 * 10 + i % 5;
 
-		if (layers[i] != value || layers[15 + i] != 100 + value || result[i] != 100 + i)
+		if (layers[i] != value || layers[15 + i] != 100 + value || result[i] != 200 + value + i)
 			throw std::runtime_error("Incorrect multidimensional span offset");
 	}
 }
