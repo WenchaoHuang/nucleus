@@ -177,6 +177,17 @@ NS_CUDA_CALLABLE void test_dev_mdspan_func()
 	NS_ASSERT(read_only.size() == 6 && read_only(1, 2) == 15 && data[7] == 15);
 	NS_ASSERT(read_only.is_unique() && read_only.is_strided() && !read_only.is_exhaustive());
 
+	// Taking a subspan never repacks padded or column-major storage.
+	auto tile = read_only.subspan<2, 2>(1, 0);
+	auto column_tile = columns.subspan<2>(1, 0, 2);
+	auto box = transposed.subspan<ns::dyn, 2, ns::dyn>(1, 1, 0, 3, 2);
+
+	static_assert(std::is_same_v<decltype(box)::extents_type, dev::Extents<int, ns::dyn, 2, ns::dyn>>);
+	NS_ASSERT(tile.stride(0) == 5 && tile(1, 1) == 15);
+	NS_ASSERT(column_tile.stride(1) == 2 && &column_tile(1, 1) == &columns(1, 2));
+	NS_ASSERT(box.stride(2) == 6 && box.stride(1) == 2 && box.stride(0) == 1);
+	NS_ASSERT(&box(1, 1, 2) == &transposed(1, 2, 3));
+
 	/*****************************************************************************
 	********************    Index Sequences and Accessors    *********************
 	*****************************************************************************/
@@ -195,6 +206,7 @@ NS_CUDA_CALLABLE void test_dev_mdspan_func()
 
 	NS_ASSERT(data[5] == 16 && data[6] == 17);
 	NS_ASSERT(shifted.accessor().base == 1);
+	NS_ASSERT(shifted.subspan(1, 0).accessor().base == 1 && shifted.subspan(1, 0)(1, 1) == 17);
 }
 
 

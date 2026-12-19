@@ -189,6 +189,36 @@ namespace NS_NAMESPACE
 
 
 		/**
+		 *	@brief		Returns a read-only box starting at `(x, y, z)` with the array's strides.
+		 *	@param[in]	sizes - Dynamic sizes or all sizes in width, height, depth order.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent, typename... Sizes>
+		auto csubspan(size_t x, size_t y, size_t z, Sizes... sizes) const noexcept
+		{
+			return this->cspan().template subspan<Width, Height, Depth>(x, y, z, sizes...);
+		}
+
+
+		//!	@brief		Returns a read-only box when accessed through a const array.
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent, typename... Sizes>
+		auto subspan(size_t x, size_t y, size_t z, Sizes... sizes) const noexcept
+		{
+			return this->csubspan<Width, Height, Depth>(x, y, z, sizes...);
+		}
+
+
+		/**
+		 *	@brief		Returns a writable box starting at `(x, y, z)` with the array's strides.
+		 *	@param[in]	sizes - Dynamic sizes or all sizes in width, height, depth order.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent, typename... Sizes>
+		auto subspan(size_t x, size_t y, size_t z, Sizes... sizes) noexcept
+		{
+			return this->span().template subspan<Width, Height, Depth>(x, y, z, sizes...);
+		}
+
+
+		/**
 		 *	@brief		Returns a read-only row-major view indexed by `(z, y, x)`.
 		 *	@note		The view borrows the allocation and retains the current shape.
 		 */

@@ -170,6 +170,34 @@ allocation. Old views keep the shape captured at construction.
 selection matters. ``release_array()`` transfers ownership to a flat
 ``Array<T>`` and clears the old shape.
 
+Rectangular and volume subspans
+-------------------------------
+
+Use ``subspan(x, y, width, height)`` for a rectangle or
+``subspan(x, y, z, width, height, depth)`` for a box. These operations
+are available on packed spans, their owning arrays and strided
+two- and three-dimensional ``MDSpan`` views. Each origin is relative
+to the current view. The region must fit within that view.
+
+.. code-block:: cuda
+
+	ns::Array3D<int> grid(device->default_allocator(), 6, 4, 3);
+	auto tile = grid[0].subspan(1, 1, 3, 2);
+	auto fixed = grid[0].subspan<3, 2>(1, 1);
+	auto box = grid.csubspan<3, ns::dyn, 2>(1, 1, 0, 2);
+	auto tail = box.subspan(1, 0, 1);
+
+The template dimensions use width, height, depth order. Pass the dynamic
+sizes in that order or supply all sizes, matching any fixed dimensions.
+An omitted dynamic size or a size of ``ns::dyn`` extends to the corresponding
+edge. Here ``box`` is 3 × 2 × 2 and ``tail`` is 2 × 2 × 1.
+
+The returned ``MDSpan`` uses ``LayoutStride`` and retains the parent strides
+and element qualifications. Both ``tile`` and ``fixed`` have a row stride of
+6 elements. In a kernel, ``tile(y, x)`` refers to ``grid[0]`` at row
+``y + 1``, column ``x + 1``. A const array or ``csubspan()`` gives read-only
+access. See :doc:`/tutorials/strides` for a kernel and a pitched copy.
+
 .. _mdspan-reference:
 
 MDSpan, extents and layouts

@@ -180,6 +180,16 @@ void test_array()
 	assert(&array2(1, 2) == &input2[1][2] && &array2(1, 2) == array2.data() + 5);
 	assert(&array4(1, 2, 4) == &input3[1][2][4] && &array4(1, 2, 4) == array4.data() + 29);
 
+	auto tile = array2.subspan<2, 2>(1, 0);
+	auto box = array4.subspan<ns::dyn, 2, ns::dyn>(2, 1, 0, 3, 2);
+
+	static_assert(std::is_same_v<decltype(tile(0, 0)), float &>);
+	static_assert(std::is_same_v<decltype(box(0, 0, 0)), float &>);
+	static_assert(std::is_same_v<decltype(std::as_const(array2).subspan(1, 0)(0, 0)), const float &>);
+	static_assert(std::is_same_v<decltype(std::as_const(array4).subspan(2, 1, 0)(0, 0, 0)), const float &>);
+	assert(tile.data_handle() == array2.data() + 1 && tile.mapping() == array2.csubspan(1, 0).mapping());
+	assert(box.data_handle() == array4.data() + 7 && box.mapping() == array4.csubspan(2, 1, 0, 3, 2, 2).mapping());
+
 	test(array11, array2, array4);
 
 	array33 = std::move(array2);

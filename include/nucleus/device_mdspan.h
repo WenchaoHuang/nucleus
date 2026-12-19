@@ -152,8 +152,7 @@ namespace NS_NAMESPACE::dev
 		 */
 		template<typename OtherIndex, size_t... OtherValues> NS_CUDA_CALLABLE
 		explicit(((Values != dynamic_extent && OtherValues == dynamic_extent) || ...) || std::numeric_limits<index_type>::digits < std::numeric_limits<OtherIndex>::digits)
-		constexpr Extents(const Extents<OtherIndex, OtherValues...> & rhs) noexcept
-			requires(sizeof...(OtherValues) == rank() && ((Values == OtherValues || Values == dynamic_extent || OtherValues == dynamic_extent) && ...))
+		constexpr Extents(const Extents<OtherIndex, OtherValues...> & rhs) noexcept requires(sizeof...(OtherValues) == rank() && ((Values == OtherValues || Values == dynamic_extent || OtherValues == dynamic_extent) && ...))
 		{
 			if constexpr (rank_dynamic() > 0)
 			{
@@ -593,6 +592,9 @@ namespace NS_NAMESPACE::dev
 	{
 		static constexpr bool can_map_extents = std::is_constructible_v<typename Layout::template mapping<Shape>, Shape> && std::is_default_constructible_v<Accessor>;
 
+		template<typename SubShape, typename... Sizes> static constexpr bool can_subspan = Shape::rank() == SubShape::rank() && Layout::template mapping<Shape>::is_always_strided() &&
+			(sizeof...(Sizes) <= SubShape::rank_dynamic() || sizeof...(Sizes) == SubShape::rank()) && (std::is_convertible_v<Sizes, size_t> && ...);
+
 	public:	// Type definitions.
 
 		using element_type = Type;
@@ -653,8 +655,7 @@ namespace NS_NAMESPACE::dev
 		 */
 		template<typename Other, typename OtherShape, typename OtherLayout, typename OtherAccessor> NS_CUDA_CALLABLE
 		explicit(!std::is_convertible_v<typename OtherLayout::template mapping<OtherShape>, mapping_type> || !std::is_convertible_v<OtherAccessor, Accessor>)
-		constexpr MDSpan(const MDSpan<Other, OtherShape, OtherLayout, OtherAccessor> & rhs) noexcept
-			requires(std::is_constructible_v<mapping_type, typename OtherLayout::template mapping<OtherShape>> &&
+		constexpr MDSpan(const MDSpan<Other, OtherShape, OtherLayout, OtherAccessor> & rhs) noexcept requires(std::is_constructible_v<mapping_type, typename OtherLayout::template mapping<OtherShape>> &&
 				std::is_constructible_v<Accessor, OtherAccessor> && std::is_convertible_v<typename OtherAccessor::data_handle_type, data_handle_type>) :
 			data_(rhs.data_handle()), mapping_(rhs.mapping()), accessor_(rhs.accessor()) {}
 
@@ -764,7 +765,86 @@ namespace NS_NAMESPACE::dev
 			return access(indices.data(), std::make_index_sequence<rank()>());
 		}
 
+	public:	// Subviews.
+
+		/**
+		 *	@brief		Returns a strided rectangle starting at `(x, y)`, indexed as `(y, x)`.
+		 *	@tparam		Width - Elements per row, or `dynamic_extent`.
+		 *	@tparam		Height - Number of rows, or `dynamic_extent`.
+		 *	@param[in]	sizes - Dynamic sizes or all sizes in width, height order.
+		 *	@note		Omitted dynamic sizes and `dynamic_extent` extend to the corresponding edge.
+		 *				The rectangle must lie within this view.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, typename... Sizes>
+		NS_CUDA_CALLABLE constexpr auto subspan(size_t x, size_t y, Sizes... sizes) const noexcept requires(can_subspan<Extents<index_type, Height, Width>, Sizes...>)
+		{
+			return make_subspan<Extents<index_type, Height, Width>>({ x, y }, sizes...);
+		}
+
+		/**
+		 *	@brief		Returns a strided box starting at `(x, y, z)`, indexed as `(z, y, x)`.
+		 *	@tparam		Width - Elements per row, or `dynamic_extent`.
+		 *	@tparam		Height - Rows per plane, or `dynamic_extent`.
+		 *	@tparam		Depth - Number of planes, or `dynamic_extent`.
+		 *	@param[in]	sizes - Dynamic sizes or all sizes in width, height, depth order.
+		 *	@note		Omitted dynamic sizes and `dynamic_extent` extend to the corresponding edge.
+		 *				The box must lie within this view.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, size_t Depth = dynamic_extent, typename... Sizes>
+		NS_CUDA_CALLABLE constexpr auto subspan(size_t x, size_t y, size_t z, Sizes... sizes) const noexcept requires(can_subspan<Extents<index_type, Depth, Height, Width>, Sizes...>)
+		{
+			return make_subspan<Extents<index_type, Depth, Height, Width>>({ x, y, z }, sizes...);
+		}
+
 	private:
+
+		//!	@brief		Maps sizes supplied from x outwards to the parent's index order and strides.
+		template<typename SubShape, typename... Sizes>
+		NS_CUDA_CALLABLE constexpr auto make_subspan(const size_t (&origin)[SubShape::rank()], Sizes... sizes) const noexcept
+		{
+			using View = MDSpan<Type, SubShape, LayoutStride, Accessor>;
+
+			const size_t counts[SubShape::rank()] = { static_cast<size_t>(sizes)... };
+			index_type extents[SubShape::rank()];
+			index_type strides[SubShape::rank()];
+			rank_type slot = 0;
+			size_t offset = 0;
+			bool at_end = false;
+
+			for (rank_type i = 0; i < rank(); ++i)
+			{
+				const rank_type dim = rank() - 1 - i;
+				const size_t length = static_cast<size_t>(extent(dim));
+				size_t count = SubShape::static_extent(dim);
+
+				if (count == dynamic_extent)
+				{
+					if constexpr (sizeof...(Sizes) == rank())
+						count = counts[i];
+					else if (slot != sizeof...(Sizes))
+						count = counts[slot++];
+				}
+
+				extents[dim] = static_cast<index_type>(count == dynamic_extent ? length - origin[i] : count);
+				strides[dim] = stride(dim);
+				offset += origin[i] * static_cast<size_t>(strides[dim]);
+				at_end |= origin[i] == length;
+			}
+
+			const typename View::mapping_type mapping(SubShape(extents), strides);
+
+			// Empty regions starting on an outer edge use the parent's end pointer.
+			if (at_end)
+				offset = static_cast<size_t>(mapping_.required_span_size());
+
+			if constexpr (std::is_pointer_v<data_handle_type>)
+			{
+				if (data_ == nullptr)
+					return View(data_, mapping, accessor_);
+			}
+
+			return View(accessor_.offset(data_, offset), mapping, accessor_);
+		}
 
 		//!	@brief		Expands a coordinate sequence into the mapping's index arguments.
 		template<typename Index, size_t... I> NS_CUDA_CALLABLE constexpr reference access(const Index * indices, std::index_sequence<I...>) const noexcept

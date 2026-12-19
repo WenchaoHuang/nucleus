@@ -115,6 +115,10 @@ NS_CUDA_CALLABLE void test_dev_span_nd_func()
 	static_assert(large_volume.size() == 2 * large_plane.size());
 	static_assert(large_volume.mapping()(1, 2, 3) == large_plane.size() + 2 * 65536 + 3);
 
+	constexpr auto large_box = large_volume.subspan<4, dyn, 1>(2, 3, 1, 5);
+	static_assert(large_box.data_handle() == nullptr && large_box.stride(0) == large_plane.size());
+	static_assert(large_box.extent(0) == 1 && large_box.extent(1) == 5 && large_box.extent(2) == 4);
+
 	constexpr Volume large_view = large_volume;
 	static_assert(large_view.size() == large_volume.size());
 	static_assert(large_view.stride(0) == large_plane.size());
@@ -184,6 +188,42 @@ NS_CUDA_CALLABLE void test_dev_span_nd_func()
 	static_assert(std::is_same_v<decltype(mixed[0][0][0]), const int &>);
 	NS_ASSERT(voxels[1][2].data() == data + 25 && mixed[1][2][4] == 17);
 	NS_ASSERT(&mixed(1, 2, 3) == &voxels[1][2][3] && mixed[voxel] == 17);
+
+	/*****************************************************************************
+	*******************************    Subspans    *******************************
+	*****************************************************************************/
+
+	// The subspan starts at (x, y) but retains the parent's (y, x) index order.
+	auto tile = plane.subspan(2, 1, 3, 2);
+	auto fixed_tile = voxels[1].subspan<3, 2>(2, 1);
+	auto tail = slice.subspan<dyn, 2>(2, 1);
+
+	static_assert(std::is_same_v<decltype(tile), dev::MDSpan<int, dev::DExtents<size_t, 2>, dev::LayoutStride>>);
+	static_assert(std::is_same_v<decltype(fixed_tile), dev::MDSpan<int, dev::Extents<size_t, 2, 3>, dev::LayoutStride>>);
+	static_assert(!std::is_constructible_v<dev::Span2D<int>, decltype(tile)>);
+	static_assert(std::is_same_v<decltype(tail(0, 0)), const int &>);
+	static_assert(decltype(tail)::static_extent(0) == 2 && decltype(tail)::static_extent(1) == dyn);
+	NS_ASSERT(tile.data_handle() == data + 22 && tile.stride(0) == 5 && tile.stride(1) == 1);
+	NS_ASSERT(tile.size() == 6 && tile.mapping().required_span_size() == 8 && !tile.is_exhaustive());
+	NS_ASSERT(fixed_tile.mapping() == tile.mapping() && tail.mapping() == tile.mapping());
+	NS_ASSERT(&tile(1, 2) == &plane(2, 4) && tail(1, 2) == 17);
+	NS_ASSERT(plane.subspan(1, 0, dyn, 2).extent(1) == 4);
+	NS_ASSERT(plane.subspan(5, 3).empty() && plane.subspan(5, 3).data_handle() == data + 30);
+
+	auto box = volume.subspan(1, 1, 0, 3, 2, 2);
+	auto fixed_box = mixed.subspan<3, 2, 2>(1, 1, 0);
+	auto nested = box.subspan<2, dyn, 1>(1, 0, 1, 2);
+	auto full_sizes = box.subspan<2, dyn, 1>(1, 0, 1, 2, 2, 1);
+
+	static_assert(std::is_same_v<decltype(fixed_box), dev::MDSpan<const int, dev::Extents<size_t, 2, 2, 3>, dev::LayoutStride>>);
+	static_assert(decltype(nested)::rank_dynamic() == 1 && decltype(nested)::static_extent(1) == dyn);
+	NS_ASSERT(box.data_handle() == data + 6 && box.mapping() == fixed_box.mapping());
+	NS_ASSERT(box.stride(0) == 15 && box.stride(1) == 5 && box.stride(2) == 1);
+	NS_ASSERT(box.size() == 12 && box.mapping().required_span_size() == 23);
+	NS_ASSERT(nested.data_handle() == data + 22 && nested(0, 1, 1) == 19);
+	NS_ASSERT(full_sizes.mapping() == nested.mapping() && full_sizes.data_handle() == nested.data_handle());
+	NS_ASSERT(&nested(0, 1, 0) == &fixed_box(1, 1, 1));
+	NS_ASSERT(volume.subspan(1, 1, 1).size() == 8 && volume.subspan(1, 1, 1, 0, 1, 1).empty());
 
 	/*****************************************************************************
 	*****************************    Conversions    ******************************
@@ -276,6 +316,20 @@ __global__ void test_dev_span_nd_fixed_kernel(dev::Span3D<const int, 5, 3, 2> vo
 }
 
 
+//!	@brief		Writes a host-selected rectangle and a device-selected box with distinct row and plane strides.
+__global__ void test_dev_subspan_kernel(dev::MDSpan<int, dev::Extents<size_t, 2, 3>, dev::LayoutStride> tile, dev::Span3D<int> volume)
+{
+	const auto x = threadIdx.x;
+	const auto y = threadIdx.y;
+	const auto z = threadIdx.z;
+	auto box = volume.subspan<3, ns::dyn, 2>(2, 1, 1, 2);
+
+	box(z, y, x) = int(100 * z + 10 * y + x);
+	if (z == 0)
+		tile(y, x) = int(10 * y + x);
+}
+
+
 void test_dev_span_nd()
 {
 	test_dev_span_nd_func();
@@ -308,4 +362,33 @@ void test_dev_span_nd()
 		if (layers[i] != value || layers[15 + i] != 100 + value || result[i] != 200 + value + i)
 			throw std::runtime_error("Incorrect multidimensional span offset");
 	}
+
+	// Read back both arrays to detect writes outside the selected regions.
+	ns::Array3D<int> grid(device->default_allocator(), 7, 4, 4);
+	int cells[4][4][7]{};
+
+	stream.fill(output.span(), -1).fill(grid.span(), -1);
+	stream.launch(test_dev_subspan_kernel, 1, dim3(3, 2, 2))(output.subspan<3, 2>(1, 1), grid);
+	stream.memcpy(result, output.data(), output.size());
+	stream.memcpy(&cells[0][0][0], grid.data(), grid.size()).sync();
+
+	for (int y = 0; y < 3; ++y)
+		for (int x = 0; x < 5; ++x)
+		{
+			const int expected = y >= 1 && x >= 1 && x < 4 ? 10 * (y - 1) + x - 1 : -1;
+
+			if (result[5 * y + x] != expected)
+				throw std::runtime_error("Incorrect 2D subspan write");
+		}
+
+	for (int z = 0; z < 4; ++z)
+		for (int y = 0; y < 4; ++y)
+			for (int x = 0; x < 7; ++x)
+			{
+				const bool inside = z >= 1 && z < 3 && y >= 1 && y < 3 && x >= 2 && x < 5;
+				const int expected = inside ? 100 * (z - 1) + 10 * (y - 1) + x - 2 : -1;
+
+				if (cells[z][y][x] != expected)
+					throw std::runtime_error("Incorrect 3D subspan write");
+			}
 }

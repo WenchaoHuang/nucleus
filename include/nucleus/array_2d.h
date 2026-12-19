@@ -163,14 +163,6 @@ namespace NS_NAMESPACE
 	public:	// Views.
 
 		/**
-		 *	@brief		Returns a writable span over the current 2D allocation.
-		 * 	@note		Any static extents must match the current shape.
-		 */
-		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent>
-		dev::Span2D<Type, Width, Height> span() noexcept { return dev::Span2D<Type, Width, Height>(*this); }
-
-
-		/**
 		 *	@brief		Returns a read-only span over the current 2D allocation.
 		 * 	@note		Any static extents must match the current shape.
 		 */
@@ -179,10 +171,47 @@ namespace NS_NAMESPACE
 
 
 		/**
+		 *	@brief		Returns a writable span over the current 2D allocation.
+		 * 	@note		Any static extents must match the current shape.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent>
+		dev::Span2D<Type, Width, Height> span() noexcept { return dev::Span2D<Type, Width, Height>(*this); }
+
+
+		/**
 		 *	@brief		Returns a read-only span when accessed through a const array.
 		 */
 		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent>
 		dev::Span2D<const Type, Width, Height> span() const noexcept { return this->cspan<Width, Height>(); }
+
+		/**
+		 *	@brief		Returns a read-only rectangle starting at `(x, y)` with the array's strides.
+		 *	@param[in]	sizes - Dynamic sizes or all sizes in width, height order.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, typename... Sizes>
+		auto csubspan(size_t x, size_t y, Sizes... sizes) const noexcept
+		{
+			return this->cspan().template subspan<Width, Height>(x, y, sizes...);
+		}
+
+
+		//!	@brief		Returns a read-only rectangle when accessed through a const array.
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, typename... Sizes>
+		auto subspan(size_t x, size_t y, Sizes... sizes) const noexcept
+		{
+			return this->csubspan<Width, Height>(x, y, sizes...);
+		}
+
+
+		/**
+		 *	@brief		Returns a writable rectangle starting at `(x, y)` with the array's strides.
+		 *	@param[in]	sizes - Dynamic sizes or all sizes in width, height order.
+		 */
+		template<size_t Width = dynamic_extent, size_t Height = dynamic_extent, typename... Sizes>
+		auto subspan(size_t x, size_t y, Sizes... sizes) noexcept
+		{
+			return this->span().template subspan<Width, Height>(x, y, sizes...);
+		}
 
 
 		/**

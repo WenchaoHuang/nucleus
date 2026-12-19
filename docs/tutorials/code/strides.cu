@@ -53,9 +53,7 @@ int main()
 	ns::Array2D<int> grid(device->default_allocator(), width, height);
 	stream.fill(grid.span(), -1);
 
-	const size_t strides[]{ grid.stride(0), grid.stride(1) };
-	Tile::mapping_type mapping(Shape(2, 3), strides);
-	Tile tile(grid.data() + width + 1, mapping);
+	auto tile = grid.subspan(1, 1, 3, 2);
 
 	stream.launch(number_cells, dim3(1), dim3(8, 8))(tile);
 	std::array<int, width * height> host{};

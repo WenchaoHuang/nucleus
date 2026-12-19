@@ -36,24 +36,28 @@ The packed ``grid.span()`` retains dimensions for a kernel. In device code
 The CPU can query sizes and form a pointer offset, but it cannot read
 ordinary device memory by dereferencing that pointer.
 
-2. Define a shape and mapping
------------------------------
+2. Select a rectangle
+---------------------
+
+.. literalinclude:: code/strides.cu
+	:language: cuda
+	:start-at: auto tile = grid.subspan
+	:end-at: auto tile = grid.subspan
+	:dedent: 1
+
+``subspan(x, y, width, height)`` borrows part of the grid. You can also
+call it on ``grid.span()`` or on another tile. The returned view has
+the type used by the kernel below.
 
 .. literalinclude:: code/strides.cu
 	:language: cuda
 	:start-at: using Shape
 	:end-at: using Tile
 
-``DExtents<size_t, 2>`` describes a rank-two shape whose **two** sizes
-arrive at runtime. ``LayoutStride`` keeps a separate element stride for each
-axis. When both dimensions are fixed, you can instead use
-``dev::Extents<size_t, 2, 3>`` and construct that shape with ``Shape{}``.
-
-.. literalinclude:: code/strides.cu
-	:language: cuda
-	:start-at: const size_t strides
-	:end-at: Tile tile
-	:dedent: 1
+``DExtents<size_t, 2>`` describes a shape whose two sizes arrive at runtime.
+``LayoutStride`` keeps a separate element stride for each axis.
+``grid.subspan<3, 2>(1, 1)`` selects the same rectangle with a fixed
+shape of type ``dev::Extents<size_t, 2, 3>``.
 
 The pointer starts at row 1, column 1, or offset 7. The shape is two rows
 by three columns. The strides **belong to the parent**, so they remain
@@ -140,7 +144,8 @@ below and adapt the check to the six-element result.
 
 	std::array<int, 6> packed{};
 	stream.memcpy_2d(packed.data(), 3 * sizeof(int),
-	                 tile.data_handle(), grid.pitch(), 3, 2);
+	                 tile.data_handle(), tile.stride(0) * sizeof(int),
+	                 tile.extent(1), tile.extent(0));
 	stream.sync();
 
 The destination pitch is 12 bytes and the source pitch is 24 bytes.
@@ -153,8 +158,9 @@ Extend the pattern to a volume
 
 An ``ns::Array3D<float>(allocator, width, height, depth)`` has packed
 strides ``{height * width, width, 1}``. In the kernel use
-``volume(z, y, x)``. A full device-to-device volume copy takes two
-``Span3D`` views. To move an interior box, use the offset of its first
-voxel and the parent pitch and slice height in :doc:`/api/streams`.
+``volume(z, y, x)``. Use ``volume.subspan(x, y, z, w, h, d)`` to select an
+interior box. The box keeps both the row and plane strides of the parent.
+For a pitched copy, pass its data handle, the parent pitch and the parent
+slice height to ``memcpy_3d`` as described in :doc:`/api/streams`.
 
 For layout choices, static dimensions and byte views see :doc:`/api/views`.
