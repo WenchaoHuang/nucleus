@@ -17,28 +17,43 @@ Recording and submission
 	node parameters have their own owners and must remain valid during
 	all submissions that use them.
 
-	.. cpp:function:: void restart(Stream *immediate_launch_stream = nullptr)
+	.. cpp:function:: void restart()
 
-		Begin recording again at the first node. With a stream argument,
-		enter immediate mode and submit operations directly to that stream.
+		Begin a new recording, leaving immediate mode if active. Both
+		overloads invalidate all previous handles and launchers.
 
-	.. cpp:function:: void execute(Stream *stream)
+	.. cpp:function:: void restart(Stream &stream)
+
+		Enter immediate mode and submit operations directly to the stream
+		in call order. Keep the stream alive while issuing these operations.
+
+	.. cpp:function:: bool contains(Dep dep) const noexcept
+
+		Return true if the handle identifies a node in this recording.
+		Repeated calls to ``execute(stream)`` preserve the recording.
+
+	.. cpp:function:: void execute(Stream &stream)
 
 		Build, update or reuse the executable and launch it on this stream.
 		The call does not wait for completion. Executing an empty recording
 		or executing in immediate mode adds no work.
 
-	.. cpp:function:: ExecDep barrier(Span<const ExecDep> dependencies = {})
+	.. cpp:function:: Dep barrier(Span<const Dep> dependencies = {})
 
 		Add a node that joins its predecessors without reading or writing
 		application data. A barrier with no predecessors is independent.
 		It does not implicitly gather all earlier nodes.
 
-.. cpp:struct:: ns::ExecDep
+.. cpp:class:: ns::Graph::Dep
 
-	A node dependency. Treat it as a handle for the current recording
-	of this graph. Obtain fresh handles after ``restart()`` and leave the
-	internal ID and node index unchanged.
+	A copyable handle to one recorded node. Use ``ns::Graph::Dep{}`` for an
+	optional predecessor. Operations in immediate mode also return this
+	empty handle. Only handles from the current recording contribute
+	edges. Empty handles, handles from other graphs and handles from
+	earlier recordings are ignored. Obtain fresh handles after ``restart()``.
+
+	Use ``graph.contains(dep)`` to query membership. The former public
+	``ID`` and ``Index`` fields are no longer exposed.
 
 Node operations
 ---------------
@@ -54,7 +69,7 @@ dependencies. In immediate mode operations run in submission order.
 	``graph.memset(int_ptr, 1, 4)`` call now writes four bytes. Use
 	``graph.fill(int_ptr, 1, 4)`` to assign four integers.
 
-.. cpp:function:: template<typename Dst, typename Src> ExecDep ns::Graph::copy(Dst *dst, const Src *src, size_t count, Span<const ExecDep> dependencies = {})
+.. cpp:function:: template<typename Dst, typename Src> ns::Graph::Dep ns::Graph::copy(Dst *dst, const Src *src, size_t count, Span<const Dep> dependencies = {})
 
 	Copy ``count`` elements. The two-view overload uses the source shape.
 	As with :doc:`streams`, a host span and device span must have matching
@@ -67,7 +82,7 @@ dependencies. In immediate mode operations run in submission order.
 	on both sides. Include ``launch_utils.cuh`` in a CUDA source file for
 	conversions, custom accessors and views with more than three dimensions.
 
-.. cpp:function:: template<typename T> ExecDep ns::Graph::fill(T *values, T value, size_t count, Span<const ExecDep> dependencies = {}, int block_size = 256)
+.. cpp:function:: template<typename T> ns::Graph::Dep ns::Graph::fill(T *values, T value, size_t count, Span<const Dep> dependencies = {}, int block_size = 256)
 
 	Assign a typed value to each element using a kernel. A writable
 	device view supplies the count. A strided subview leaves the padding
@@ -85,35 +100,40 @@ while preserving the surrounding elements in the destination.
 	auto init = graph.fill(tile, 7);
 	auto clear = graph.fill(dst.span(), -1.0f);
 	graph.copy(dst.subspan(2, 1), tile, { init, clear });
-	graph.execute(&stream);
+	graph.execute(stream);
 	stream.sync();
 
-.. cpp:function:: ExecDep ns::Graph::memcpy(void *dst, const void *src, size_t bytes, Span<const ExecDep> dependencies = {})
+.. cpp:function:: ns::Graph::Dep ns::Graph::memcpy(void *dst, const void *src, size_t bytes, Span<const Dep> dependencies = {})
 
 	Copy bytes between disjoint buffers. When both pointers have the same
 	element type, cast one to ``void *`` or ``const void *`` for byte counts.
 
-.. cpp:function:: ExecDep ns::Graph::memcpy_2d(void *dst, size_t dst_pitch, const void *src, size_t src_pitch, size_t width, size_t height, Span<const ExecDep> dependencies = {})
+.. cpp:function:: ns::Graph::Dep ns::Graph::memcpy_2d(void *dst, size_t dst_pitch, const void *src, size_t src_pitch, size_t width, size_t height, Span<const Dep> dependencies = {})
 
 	Specify width and pitches in bytes and height in rows.
 
-.. cpp:function:: ExecDep ns::Graph::memcpy_3d(void *dst, size_t dst_pitch, size_t dst_height, const void *src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth, Span<const ExecDep> dependencies = {})
+.. cpp:function:: ns::Graph::Dep ns::Graph::memcpy_3d(void *dst, size_t dst_pitch, size_t dst_height, const void *src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth, Span<const Dep> dependencies = {})
 
 	Specify width and pitches in bytes. Each buffer supplies its full
 	slice height in rows. The final height and depth specify the number
 	of rows and slices to copy.
 
-.. cpp:function:: ExecDep ns::Graph::memset(void *address, int value, size_t bytes, Span<const ExecDep> dependencies = {})
+.. cpp:function:: ns::Graph::Dep ns::Graph::memset(void *address, int value, size_t bytes, Span<const Dep> dependencies = {})
 
 	Repeat the low byte of ``value`` across a device buffer. A packed
 	``dev::Span``, ``dev::Span2D`` or ``dev::Span3D`` supplies the byte count.
 
-.. cpp:function:: template<typename... Args> auto ns::Graph::launch(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 &grid_dim, const dim3 &block_dim, unsigned int shared_mem = 0)
+.. cpp:function:: template<typename... Args> auto ns::Graph::launch(KernelFunc<Args...> func, Span<const Dep> dependencies, const dim3 &grid_dim, const dim3 &block_dim, unsigned int shared_mem = 0)
 
 	Supply the kernel arguments to the returned callable to record a
 	kernel node and obtain its dependency handle. Omit the dependency
 	argument for a root kernel. A zero launch dimension records a barrier
 	in graph mode and preserves the supplied edges.
+
+	The callable copies its configuration and dependency list, so it can
+	be saved and invoked later in the same recording. Each invocation uses
+	the original predecessors. Calling it after ``restart()`` or destruction
+	of the graph returns an empty handle and submits no work.
 
 For a fork followed by a join, compute the two independent branches
 first. This fragment uses the buffers and kernel from the
@@ -125,9 +145,10 @@ first. This fragment uses the buffers and kernel from the
 	auto x = graph.fill(a.span(), 2);
 	auto y = graph.fill(b.span(), 10);
 	auto ready = graph.barrier({ x, y });
-	auto result = graph.launch(add, { ready }, 1, count)(a.span(), b.cspan());
+	auto launch_add = graph.launch(add, { ready }, 1, count);
+	auto result = launch_add(a.span(), b.cspan());
 	graph.copy(host, a.cspan(), { result });
-	graph.execute(&stream);
+	graph.execute(stream);
 	stream.sync();
 
 If only one kernel needs both inputs, pass ``{ x, y }`` directly to

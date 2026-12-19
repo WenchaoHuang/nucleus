@@ -62,7 +62,7 @@ changes, record the operations again with the replacement pointer.
 
 #. ``restart()`` returns the record position to the first node. The
    graph object retains cached information from earlier passes.
-#. Each ``graph.fill`` returns an ``ns::ExecDep`` handle. Leave out the
+#. Each ``graph.fill`` returns an ``ns::Graph::Dep`` handle. Leave out the
    dependency list to make both nodes roots.
 #. Pass both handles in ``{ left, right }`` before the grid and block
    dimensions. The second pair of parentheses supplies the kernel arguments.
@@ -84,7 +84,7 @@ changes, record the operations again with the replacement pointer.
 	:end-before: return 0;
 	:dedent: 1
 
-``execute(&stream)`` submits work to the stream. The first submission builds
+``execute(stream)`` submits work to the stream. The first submission builds
 the executable graph. Calling it again without recording reuses that work
 description. Each replay includes the two fills, so the previous sum does
 not accumulate.
@@ -125,7 +125,7 @@ The output should stay the same because the barrier preserves the dependency.
 Debug a graph as a stream
 -------------------------
 
-Temporarily replace ``graph.restart()`` with ``graph.restart(&stream)``.
+Temporarily replace ``graph.restart()`` with ``graph.restart(stream)``.
 In immediate mode the operations run on that stream as you issue them,
 and ``execute`` submits nothing. The inner loop now reads the same
 completed result twice. To reproduce two **computations**, put the

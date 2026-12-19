@@ -26,6 +26,7 @@
 #include "device.h"
 
 #include <cuda_runtime_api.h>
+#include <atomic>
 
 NS_USING_NAMESPACE
 
@@ -38,17 +39,26 @@ static void check_graph_error(cudaError_t err)
 }
 
 
-Graph::Graph() : id_(std::hash<void*>{}(this))
+//	Zero is reserved for empty handles. Graph addresses and node indices can both be reused.
+static uint64_t next_recording_id()
+{
+	static std::atomic<uint64_t> next{ 1 };
+
+	return next.fetch_add(1, std::memory_order_relaxed);
+}
+
+
+Graph::Graph() : recording_(std::make_shared<Recording>(*this, next_recording_id()))
 {
 	dep_indices_cache_.reserve(32);
 	dep_handles_cache_.reserve(32);
 }
 
 
-ExecDep Graph::barrier(Span<const ExecDep> dependencies)
+Graph::Dep Graph::barrier(Span<const Dep> dependencies)
 {
 	if (immediate_launch_stream_ != nullptr)
-		return ExecDep{ id_, -1 };
+		return {};
 
 	static const char empty_node = 0;
 
@@ -60,7 +70,7 @@ ExecDep Graph::barrier(Span<const ExecDep> dependencies)
 }
 
 
-ExecDep Graph::memcpy(void * dst, const void * src, size_t bytes, Span<const ExecDep> dependencies)
+Graph::Dep Graph::memcpy(void * dst, const void * src, size_t bytes, Span<const Dep> dependencies)
 {
 	if (bytes == 0)
 		return this->barrier(dependencies);
@@ -69,7 +79,7 @@ ExecDep Graph::memcpy(void * dst, const void * src, size_t bytes, Span<const Exe
 	{
 		immediate_launch_stream_->memcpy(dst, src, bytes);
 
-		return ExecDep{ id_, -1 };
+		return {};
 	}
 
 	static const char memcpy_node = 1;
@@ -86,7 +96,7 @@ ExecDep Graph::memcpy(void * dst, const void * src, size_t bytes, Span<const Exe
 }
 
 
-ExecDep Graph::memcpy_3d(void * dst, size_t dst_pitch, size_t dst_height, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth, Span<const ExecDep> dependencies)
+Graph::Dep Graph::memcpy_3d(void * dst, size_t dst_pitch, size_t dst_height, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth, Span<const Dep> dependencies)
 {
 	if (width == 0 || height == 0 || depth == 0)
 		return this->barrier(dependencies);
@@ -95,7 +105,7 @@ ExecDep Graph::memcpy_3d(void * dst, size_t dst_pitch, size_t dst_height, const 
 	{
 		immediate_launch_stream_->memcpy_3d(dst, dst_pitch, dst_height, src, src_pitch, src_height, width, height, depth);
 
-		return ExecDep{ id_, -1 };
+		return {};
 	}
 
 	const size_t params[] = { reinterpret_cast<size_t>(dst), dst_pitch, dst_height, reinterpret_cast<size_t>(src), src_pitch, src_height, width, height, depth };
@@ -117,7 +127,7 @@ ExecDep Graph::memcpy_3d(void * dst, size_t dst_pitch, size_t dst_height, const 
 }
 
 
-ExecDep Graph::memset(void * address, int value, size_t bytes, Span<const ExecDep> dependencies)
+Graph::Dep Graph::memset(void * address, int value, size_t bytes, Span<const Dep> dependencies)
 {
 	if (bytes == 0)
 		return this->barrier(dependencies);
@@ -126,7 +136,7 @@ ExecDep Graph::memset(void * address, int value, size_t bytes, Span<const ExecDe
 	{
 		immediate_launch_stream_->memset(address, value, bytes);
 
-		return ExecDep{ id_, -1 };
+		return {};
 	}
 
 	static const char memset_node = 3;
@@ -151,29 +161,29 @@ ExecDep Graph::memset(void * address, int value, size_t bytes, Span<const ExecDe
 }
 
 
-void Graph::cache_dependencies(Span<const ExecDep> dependencies)
+void Graph::cache_dependencies(Span<const Dep> dependencies)
 {
 	dep_indices_cache_.clear();
 
 	for (auto dep : dependencies)
-		if (dep.Index != -1)
-			dep_indices_cache_.emplace(dep.Index);
+		if (this->contains(dep))
+			dep_indices_cache_.emplace(dep.index_);
 }
 
 
-void Graph::execute(Stream * stream)
+void Graph::execute(Stream & stream)
 {
 	if (immediate_launch_stream_ != nullptr)
 		return;
 
-	stream->device()->set_current();
+	stream.device()->set_current();
 
-	if (device_ != stream->device() || indicator_ != nodes_.size() || graph_ == nullptr)
+	if (device_ != stream.device() || indicator_ != nodes_.size() || graph_ == nullptr)
 		is_topo_chg_ = true;
 
 	if (!is_topo_chg_ && !is_param_chg_ && graph_exec_ != nullptr)
 	{
-		stream->launch_graph(graph_exec_);
+		stream.launch_graph(graph_exec_);
 
 		return;
 	}
@@ -246,7 +256,7 @@ void Graph::execute(Stream * stream)
 		if (graph_ != nullptr)
 			check_graph_error(cudaGraphInstantiate(&graph_exec_, graph_, 0));
 
-		device_ = stream->device();
+		device_ = stream.device();
 
 		is_topo_chg_ = false;
 	}
@@ -258,16 +268,26 @@ void Graph::execute(Stream * stream)
 		for (auto & node : nodes_)
 			node.modified = false;
 
-		stream->launch_graph(graph_exec_);
+		stream.launch_graph(graph_exec_);
 	}
 }
 
 
-void Graph::restart(Stream * immediate_launch_stream)
+void Graph::restart()
 {
-	immediate_launch_stream_ = immediate_launch_stream;
+	recording_->id = next_recording_id();
+
+	immediate_launch_stream_ = nullptr;
 
 	indicator_ = 0;
+}
+
+
+void Graph::restart(Stream & stream)
+{
+	this->restart();
+
+	immediate_launch_stream_ = &stream;
 }
 
 

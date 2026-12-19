@@ -70,11 +70,15 @@ static void test_array_copy()
 	ns::Graph graph;
 	auto replay = [&](size_t row_stride, size_t column_stride, bool immediate)
 	{
-		graph.restart(immediate ? &stream : nullptr);
+		if (immediate)
+			graph.restart(stream);
+		else
+			graph.restart();
+
 		auto clear = graph.memset(dst.span(), 0);
 		View view(dst.data(), View::mapping_type({}, { row_stride, column_stride }));
 		graph.copy(view, dev::MDSpan<const int, Shape>(src.data()), { clear });
-		graph.execute(&stream);
+		graph.execute(stream);
 		stream.copy(result, dst.data(), 15).sync();
 
 		int reference[15]{};

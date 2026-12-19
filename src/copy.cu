@@ -123,7 +123,7 @@ NS_NAMESPACE::Stream & NS_NAMESPACE::Stream::copy_strided(void * dst, const void
 }
 
 
-NS_NAMESPACE::ExecDep NS_NAMESPACE::Graph::copy_strided(void * dst, const void * src, const detail::CopyRegion & region, size_t element_size, Span<const ExecDep> dependencies)
+NS_NAMESPACE::Graph::Dep NS_NAMESPACE::Graph::copy_strided(void * dst, const void * src, const detail::CopyRegion & region, size_t element_size, Span<const Dep> dependencies)
 {
 	return ::copy_strided(*this, dst, src, region, element_size, dependencies);
 }

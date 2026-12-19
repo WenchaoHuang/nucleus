@@ -34,7 +34,7 @@
 ********************************    test_graph    ********************************
 *********************************************************************************/
 
-template<typename Dst, typename Src> concept can_graph_copy = requires(ns::Graph & graph, Dst dst, Src src, ns::ExecDep dep)
+template<typename Dst, typename Src> concept can_graph_copy = requires(ns::Graph & graph, Dst dst, Src src, ns::Graph::Dep dep)
 {
 	graph.copy(dst, src, { dep });
 };
@@ -44,6 +44,22 @@ template<typename Type> concept can_graph_memcpy = requires(ns::Graph & graph, T
 	graph.memcpy(dst, src, 4);
 };
 
+template<typename Type> concept can_graph_restart = requires(ns::Graph & graph, Type & stream)
+{
+	graph.restart(stream);
+};
+
+template<typename Type> concept can_graph_execute = requires(ns::Graph & graph, Type & stream)
+{
+	graph.execute(stream);
+};
+
+static_assert(can_graph_restart<ns::Stream> && !can_graph_restart<ns::Stream*>);
+static_assert(can_graph_execute<ns::Stream> && !can_graph_execute<ns::Stream*>);
+static_assert(std::is_same_v<decltype(ns::Graph{}.barrier()), ns::Graph::Dep>);
+static_assert(std::is_trivially_copyable_v<ns::Graph::Dep>);
+static_assert(std::is_nothrow_default_constructible_v<ns::Graph::Dep>);
+static_assert(!std::is_constructible_v<ns::Graph::Dep, uint64_t, size_t>);
 static_assert(can_graph_memcpy<void> && !can_graph_memcpy<int>);
 static_assert(can_graph_copy<dev::Span<float>, dev::Span<const int, 4>>);
 static_assert(can_graph_copy<dev::Span2D<float, 3, 2>, dev::Span2D<const int>>);
@@ -67,6 +83,63 @@ __global__ void add_value(int * value, int increment)
 	*value += increment;
 }
 
+
+//!	@brief		Handles and saved launchers belong to one recording, including before the first restart.
+static void test_graph_lifetimes(ns::Stream & stream)
+{
+	ns::Array<int> data(stream.device()->default_allocator(), 1);
+	ns::Array<int> host(std::make_shared<ns::HostAllocator>(), 1);
+	ns::Graph graph, other;
+	auto previous = graph.barrier();
+	auto foreign = other.barrier();
+	auto root = graph.launch(Test0, 1, 1);
+	if (!graph.contains(previous) || graph.contains(foreign) || graph.contains({}))
+		throw std::runtime_error("Incorrect graph dependency ownership");
+
+	graph.restart();
+	//	Both old handles have the same node index as the new root.
+	auto init = graph.fill(data.span(), 5, { previous, foreign, {} });
+	if (graph.contains(previous) || !graph.contains(init) || root() != ns::Graph::Dep{})
+		throw std::runtime_error("A previous recording survived restart");
+
+	auto add = graph.launch(add_value, { init, init }, 1, 1);
+	auto first = add(data.data(), 2);
+	auto prepare = [&]()
+	{
+		ns::Graph::Dep deps[] = { first, init, {} };
+		return graph.launch(add_value, deps, 1, 1);
+	};
+	auto second = prepare();
+	auto saved = second;
+	auto sum = saved(data.data(), 3);
+	graph.copy(host.data(), data.data(), 1, { sum });
+	graph.execute(stream);
+	graph.execute(stream);
+	stream.sync();
+	if (host[0] != 10 || !graph.contains(sum))
+		throw std::runtime_error("Incorrect saved graph launch");
+
+	graph.restart(stream);
+	add(data.data(), 100);
+	auto direct = graph.launch(add_value, 1, 1);
+	if (direct(data.data(), 1) != ns::Graph::Dep{})
+		throw std::runtime_error("Immediate launch returned a graph node");
+	graph.copy(host.data(), data.data(), 1);
+	stream.sync();
+	if (host[0] != 11)
+		throw std::runtime_error("An expired launcher submitted work in immediate mode");
+
+	graph.restart();
+	auto expired = []()
+	{
+		ns::Graph local;
+		return local.launch(Test0, { local.barrier() }, 1, 1);
+	}();
+	if (direct(data.data(), 1) != ns::Graph::Dep{} || expired() != ns::Graph::Dep{})
+		throw std::runtime_error("An expired launcher recorded a node");
+}
+
+
 static void test_graph_replay(ns::Stream & stream)
 {
 	ns::Graph graph;
@@ -85,7 +158,7 @@ static void test_graph_replay(ns::Stream & stream)
 			add = graph.barrier({ add });
 
 		graph.copy(host.data() + 2, data.data(), 1, { add });
-		graph.execute(&stream);
+		graph.execute(stream);
 		stream.sync();
 		if (host[2] != host[index] + increment)
 			throw std::runtime_error("Stale CUDA graph parameters");
@@ -97,7 +170,7 @@ static void test_graph_replay(ns::Stream & stream)
 	replay(0, 6, false);
 
 	graph.restart();
-	graph.execute(&stream);
+	graph.execute(stream);
 	graph.restart();
 	auto dep = graph.fill(data.data(), 17, 1);
 	dep = graph.memcpy(nullptr, nullptr, 0, { dep });
@@ -105,16 +178,16 @@ static void test_graph_replay(ns::Stream & stream)
 	dep = graph.fill(data.subspan(1), 0, { dep });
 	dep = graph.launch(add_value, { dep }, 0, 1)(data.data(), 2);
 	graph.copy(host.data() + 2, data.data(), 1, { dep, dep });
-	graph.execute(&stream);
-	graph.execute(&stream);
+	graph.execute(stream);
+	graph.execute(stream);
 	stream.sync();
 	if (host[2] != 17)
 		throw std::runtime_error("Incorrect empty graph dependency");
 
-	graph.restart(&stream);
+	graph.restart(stream);
 	graph.launch(add_value, 1, 1)(data.data(), 3);
 	graph.copy(host.data() + 2, data.data(), 1);
-	graph.execute(&stream);
+	graph.execute(stream);
 	stream.sync();
 	if (host[2] != 20)
 		throw std::runtime_error("Incorrect immediate launch");
@@ -139,7 +212,11 @@ static void test_graph_transfers(ns::Stream & stream)
 
 	auto run = [&](int value, bool immediate)
 	{
-		graph.restart(immediate ? &stream : nullptr);
+		if (immediate)
+			graph.restart(stream);
+		else
+			graph.restart();
+
 		auto dep = graph.memset(data.span(), 0x100 + value);
 		dep = graph.copy(data.subspan<4>(1), ns::Span<const int>(input), { dep });
 		dep = graph.fill(data.subspan<2>(2), value, { dep }, 32);
@@ -149,7 +226,7 @@ static void test_graph_transfers(ns::Stream & stream)
 
 		for (int pass = 0; pass < 2; ++pass)
 		{
-			graph.execute(&stream);
+			graph.execute(stream);
 			stream.sync();
 			const int pattern = 0x01010101 * value;
 			const int expected[] = { pattern, input[0], value, value, 0, pattern };
@@ -179,7 +256,11 @@ static void test_graph_subspan(ns::Stream & stream)
 
 	auto run = [&](size_t offset, int value, bool immediate)
 	{
-		graph.restart(immediate ? &stream : nullptr);
+		if (immediate)
+			graph.restart(stream);
+		else
+			graph.restart();
+
 		auto init = graph.fill(src.span(), value);
 		auto plane = graph.fill(src.span()[1], value + 1, { init });
 		auto clear = graph.fill(dst.span(), -1.0f);
@@ -189,7 +270,7 @@ static void test_graph_subspan(ns::Stream & stream)
 		auto empty = graph.copy(temp.span(), src.csubspan(6, 0, 0), { patch });
 		auto convert = graph.copy(dst.subspan(offset, 1, 1), box, { empty, clear });
 		graph.memcpy(static_cast<void*>(result.data()), dst.data(), dst.size_bytes(), { convert });
-		graph.execute(&stream);
+		graph.execute(stream);
 		stream.sync();
 
 		for (size_t z = 0; z < dst.depth(); ++z)
@@ -214,11 +295,12 @@ static void test_graph_subspan(ns::Stream & stream)
 void test_graph()
 {
 	auto device = ns::Runtime::device(0);
-	auto stream = &device->default_stream();
+	auto & stream = device->default_stream();
 
-	test_graph_replay(*stream);
-	test_graph_transfers(*stream);
-	test_graph_subspan(*stream);
+	test_graph_lifetimes(stream);
+	test_graph_replay(stream);
+	test_graph_transfers(stream);
+	test_graph_subspan(stream);
 
 	std::vector<int>	input(100, 5);
 	std::vector<int>	output(100);

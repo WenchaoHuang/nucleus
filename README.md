@@ -116,7 +116,7 @@ auto ready = graph.launch(downsample, glow_grid, block)(scene, surface);
 graph.launch(develop, { ready }, grid, block)(scene, texture, pixels);
 
 // Submit the recorded passes each time a new scene is ready.
-graph.execute(&stream);
+graph.execute(stream);
 ```
 
 ### How does Nucleus relate to CCCL?

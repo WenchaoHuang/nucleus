@@ -28,6 +28,7 @@
 #include "utility.h"
 #include <cuda_runtime.h>
 #include <device_launch_parameters.h>
+#include <array>
 #include <cstring>
 
 #ifndef __CUDACC__
@@ -226,6 +227,33 @@ namespace NS_NAMESPACE
 
 	namespace detail
 	{
+		//!	@brief		Own the launcher's predecessors, keeping short dependency lists inline.
+		class LaunchDependencies
+		{
+		public:
+
+			explicit LaunchDependencies(Span<const Graph::Dep> dependencies) : size_(dependencies.size())
+			{
+				if (size_ > local_.size())
+					storage_.assign(dependencies.begin(), dependencies.end());
+				else
+					for (size_t i = 0; i < size_; ++i)
+						local_[i] = dependencies[i];
+			}
+
+			Span<const Graph::Dep> span() const noexcept
+			{
+				return { size_ > local_.size() ? storage_.data() : local_.data(), size_ };
+			}
+
+		private:
+
+			std::array<Graph::Dep, 2>	local_;
+			std::vector<Graph::Dep>		storage_;
+			size_t						size_;
+		};
+
+
 		//!	@brief		Use the same conversion kernel for stream launches and graph nodes.
 		template<typename Target, typename Dst, typename Src, typename... Dependencies>
 		decltype(auto) copy_kernel(Target & target, Dst dst, Src src, Dependencies... dependencies)
@@ -274,25 +302,26 @@ namespace NS_NAMESPACE
 	********************************    Graph    *********************************
 	*****************************************************************************/
 
-	template<typename Type> ExecDep Graph::fill(Type * values, Type value, size_t count, Span<const ExecDep> dependencies, int block_size)
+	template<typename Type> Graph::Dep Graph::fill(Type * values, Type value, size_t count, Span<const Dep> dependencies, int block_size)
 	{
 		return this->launch(kernel::memset<Type>, dependencies, ns::ceil_div(count, block_size), block_size)(values, value, count);
 	}
 
 
 	template<typename Type, typename Shape, typename Layout, typename Accessor>
-	ExecDep Graph::fill(dev::MDSpan<Type, Shape, Layout, Accessor> values, std::type_identity_t<Type> value, Span<const ExecDep> dependencies, int block_size) requires(!std::is_const_v<Type>)
+	Graph::Dep Graph::fill(dev::MDSpan<Type, Shape, Layout, Accessor> values, std::type_identity_t<Type> value, Span<const Dep> dependencies, int block_size) requires(!std::is_const_v<Type>)
 	{
 		return detail::fill_view(*this, values, value, block_size, dependencies);
 	}
 
 
-	template<typename... Args> ExecDep Graph::launch_kernel(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem, Args... args)
+	template<typename... Args> Graph::Dep Graph::launch_kernel(KernelFunc<Args...> func, Span<const Dep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem, Args... args)
 	{
 		if (immediate_launch_stream_ != nullptr)
 		{
 			immediate_launch_stream_->launch(func, grid_dim, block_dim, shared_mem)(args...);
-			return ExecDep{ id_, -1 };
+
+			return {};
 		}
 
 		if (!grid_dim.x || !grid_dim.y || !grid_dim.z || !block_dim.x || !block_dim.y || !block_dim.z)
@@ -332,13 +361,19 @@ namespace NS_NAMESPACE
 	}
 
 
-	template<typename... Args> NS_NODISCARD auto Graph::launch(KernelFunc<Args...> func, Span<const ExecDep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem)
+	template<typename... Args> NS_NODISCARD auto Graph::launch(KernelFunc<Args...> func, Span<const Dep> dependencies, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem)
 	{
-		return [=, this](Args... args) -> ExecDep { return this->launch_kernel(func, dependencies, grid_dim, block_dim, shared_mem, args...); };
+		return [=, recording = std::weak_ptr<Recording>(recording_), id = recording_->id, deps = detail::LaunchDependencies(dependencies)](Args... args) -> Dep
+		{
+			if (auto current = recording.lock(); current && current->id == id)
+				return current->graph.launch_kernel(func, deps.span(), grid_dim, block_dim, shared_mem, args...);
+
+			return {};
+		};
 	}
 
 	template<typename... Args> NS_NODISCARD auto Graph::launch(KernelFunc<Args...> func, const dim3 & grid_dim, const dim3 & block_dim, unsigned int shared_mem)
 	{
-		return [=, this](Args... args) -> ExecDep { return this->launch_kernel(func, {}, grid_dim, block_dim, shared_mem, args...); };
+		return this->launch(func, {}, grid_dim, block_dim, shared_mem);
 	}
 }

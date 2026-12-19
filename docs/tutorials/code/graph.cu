@@ -60,7 +60,7 @@ int main()
 
 		for (int replay = 0; replay < 2; replay++)
 		{
-			graph.execute(&stream);
+			graph.execute(stream);
 			stream.sync();
 
 			for (int i = 0; i < count; i++)

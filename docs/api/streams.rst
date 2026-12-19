@@ -260,4 +260,4 @@ work on the same queue. See NVIDIA's `host function rules
 <https://docs.nvidia.com/cuda/cuda-runtime-api/cuda_runtime_api/group__CUDART__EXECUTION.html>`_.
 
 ``launch_graph(exec)`` accepts a native ``cudaGraphExec_t``. For a
-Nucleus :doc:`graph <graphs>`, call ``graph.execute(&stream)``.
+Nucleus :doc:`graph <graphs>`, call ``graph.execute(stream)``.
