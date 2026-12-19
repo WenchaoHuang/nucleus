@@ -212,7 +212,7 @@ still replaces that file. The RGB image is 1,536 × 768 pixels.
 	.. literalinclude:: ../../examples/silicon/main.cu
 		:language: cuda
 		:start-at: stream.launch(draw_nucleus
-		:end-at: stream.memcpy(frame
+		:end-at: stream.copy(frame
 		:dedent: 2
 
 	#. **Trace the nucleus.** Each pixel starts with the background haze and

@@ -148,9 +148,9 @@ NS_CUDA_CALLABLE void test_dev_span_nd_func()
 	NS_ASSERT(row.size_bytes() == plane.pitch() && plane.size_bytes() == 3 * row.size_bytes());
 	NS_ASSERT(volume.size_bytes() == 2 * plane.size_bytes());
 
-	const dev::Span3D<const int> input = volume;
-	const dev::Span2D<const int> slice = plane;
 	const dev::Span<const int> line = row;
+	const dev::Span2D<const int> slice = plane;
+	const dev::Span3D<const int> input = volume;
 	dev::MDSpan<int, dev::DExtents<size_t, 2>> mapped_plane(data, 3, 5);
 	dev::MDSpan<int, dev::DExtents<size_t, 3>> mapped_volume(data, 2, 3, 5);
 	const dev::Span2D<int> mapped_plane_span(mapped_plane);
@@ -352,8 +352,8 @@ void test_dev_span_nd()
 
 	stream.launch(test_dev_span_nd_kernel, 1, dim3(5, 3))(volume, output);
 	stream.launch(test_dev_span_nd_fixed_kernel, 1, dim3(5, 3))(volume.cspan<5, 3, 2>(), output.span<ns::dyn, 3>());
-	stream.memcpy(layers, volume.data(), 30);
-	stream.memcpy(result, output.data(), 15).sync();
+	stream.copy(layers, volume.data(), 30);
+	stream.copy(result, output.data(), 15).sync();
 
 	for (int i = 0; i < 15; ++i)
 	{
@@ -369,8 +369,8 @@ void test_dev_span_nd()
 
 	stream.fill(output.span(), -1).fill(grid.span(), -1);
 	stream.launch(test_dev_subspan_kernel, 1, dim3(3, 2, 2))(output.subspan<3, 2>(1, 1), grid);
-	stream.memcpy(result, output.data(), output.size());
-	stream.memcpy(&cells[0][0][0], grid.data(), grid.size()).sync();
+	stream.copy(result, output.data(), output.size());
+	stream.copy(&cells[0][0][0], grid.data(), grid.size()).sync();
 
 	for (int y = 0; y < 3; ++y)
 		for (int x = 0; x < 5; ++x)

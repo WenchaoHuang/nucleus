@@ -263,11 +263,11 @@ void test_dev_mdspan()
 
 	Padded view(storage.data(), Padded::mapping_type(Plane(2, 3), { 5, 1 }));
 
-	stream.memcpy(input.data(), values, 12);
-	stream.memcpy(storage.data(), initial, 10);
+	stream.copy(input.data(), values, 12);
+	stream.copy(storage.data(), initial, 10);
 	stream.launch(test_mdspan_kernel, 1, dim3(3, 2))(source.mdspan(), FixedPlane(output.mdspan()), view);
-	stream.memcpy(packed, result.mdspan().data_handle(), 6);
-	stream.memcpy(padded, storage.data(), 10).sync();
+	stream.copy(packed, result.mdspan().data_handle(), 6);
+	stream.copy(padded, storage.data(), 10).sync();
 
 	for (size_t i = 0; i < 6; ++i)
 		if (packed[i] != values[6 + i])
@@ -282,4 +282,16 @@ void test_dev_mdspan()
 			if (padded[y * 5 + x] != expected)
 				throw std::runtime_error("Incorrect strided device mdspan result");
 		}
+
+	// A stateful accessor must also be honored on a packed mapping.
+	dev::MDSpan shifted(storage.data(), output.mdspan().mapping(), OffsetAccessor(2));
+	stream.fill(storage.span(), -1).fill(shifted, 42);
+	stream.copy(shifted.subspan(1, 0), result.csubspan(0, 0, 2, 2));
+	stream.copy(output.span(), shifted);
+	stream.copy(packed, output.data(), 6).copy(padded, storage.data(), 10).sync();
+
+	const int expected[] = { -1, -1, 42, 7, 8, 42, 10, 11, -1, -1 };
+	for (size_t i = 0; i < 10; ++i)
+		if (padded[i] != expected[i] || (i < 6 && packed[i] != expected[i + 2]))
+			throw std::runtime_error("Incorrect copy or fill with a custom accessor");
 }

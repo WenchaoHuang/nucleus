@@ -262,6 +262,6 @@ division is exact.
 ``size()`` is the product of extents. ``mapping().required_span_size()``
 includes gaps between the first and last reachable elements.
 ``is_exhaustive()`` tells whether the mapping covers the whole range.
-For a non-packed tile use :ref:`pitched-copies` or a kernel that walks
-the mapping. The packed span copy overloads do not take a general
-``MDSpan``.
+Use ``stream.copy(dst, src)`` and ``stream.fill(tile, value)`` directly
+on device views. Both operations respect the mapping and accessor.
+For a padded host buffer see :ref:`pitched-copies`.

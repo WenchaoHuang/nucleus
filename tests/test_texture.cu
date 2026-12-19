@@ -138,7 +138,7 @@ void test_texture()
 	stream.launch(read_moved_image, 1, 1)(texture.accessor(), surface.accessor(), values.data());
 
 	float result[2];
-	stream.memcpy(result, values.data(), 2).sync();
+	stream.copy(result, values.data(), 2).sync();
 	if (result[0] != pixels[4] || result[1] != pixels[4])
 		throw std::runtime_error("Texture and surface did not retain the shared image");
 

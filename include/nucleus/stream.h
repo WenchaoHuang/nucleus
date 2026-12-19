@@ -24,11 +24,23 @@
 #include "fwd.h"
 #include "span.h"
 #include "image_ptr.h"
+#include "device_mdspan.h"
 #include <type_traits>
 
 namespace NS_NAMESPACE
 {
 	template<typename Type> using HostFunc = void(*)(Type*);
+
+	namespace detail
+	{
+		//!	@brief		Logical sizes and element strides in x, y, z order.
+		struct CopyRegion
+		{
+			size_t	extent[3] = { 1, 1, 1 };
+			size_t	dst_stride[3] = { 1, 1, 1 };
+			size_t	src_stride[3] = { 1, 1, 1 };
+		};
+	}
 
 	/*****************************************************************************
 	********************************    Stream    ********************************
@@ -44,6 +56,9 @@ namespace NS_NAMESPACE
 	private:
 
 		friend class Device;
+
+		template<typename Dst, typename Src> static constexpr bool can_memcpy =
+			std::is_same_v<Dst, std::remove_const_t<Src>> && std::is_trivially_copyable_v<Dst> && !std::is_volatile_v<Dst>;
 
 		/**
 		 *	@brief		Create a default Stream.
@@ -187,28 +202,18 @@ namespace NS_NAMESPACE
 	public:
 
 		/**
-		 *	@brief		Copies data between 3D objects.
-		 *	@param[in]	dst - Destination memory address.
-		 *	@param[in]	dst_pitch - Pitch of destination memory.
-		 *	@param[in]	dst_height - Height of destination memory.
-		 *	@param[in]	src - Source memory address.
-		 *	@param[in]	src_pitch - Pitch of source memory.
-		 *	@param[in]	src_height - Height of source memory.
-		 *	@param[in]	width - Width of matrix transfer (columns).
-		 *	@param[in]	height - Height of matrix transfer (rows).
-		 *	@param[in]	depth - Depth of matrix transfer (layers).
-		 *	@param[in]	extext - Extent of matrix transfer.
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@warning	The memory areas may not overlap. \p width must not exceed either \p dst_pitch or \p src_pitch.
+		 *	@brief		Copies a box between linear buffers. Width and pitches are in bytes.
+		 *	@note		The source and destination heights are the row counts of their full slices.
+		 *	@warning	The memory areas may not overlap.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy_3d(Type * dst, size_t dst_pitch, size_t dst_height, const Type * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth)
+		Stream & memcpy_3d(void * dst, size_t dst_pitch, size_t dst_height, const void * src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth)
 		{
-			if constexpr (!std::is_same_v<Type, void>)
-				return this->memcpy_linear(dst, dst_pitch, dst_height, src, src_pitch, src_height, width * sizeof(Type), height, depth);
-			else
-				return this->memcpy_linear(dst, dst_pitch, dst_height, src, src_pitch, src_height, width, height, depth);
+			return this->memcpy_linear(dst, dst_pitch, dst_height, src, src_pitch, src_height, width, height, depth);
 		}
+
+		// Reject legacy element widths unless the caller explicitly selects a byte transfer.
+		template<typename Type> Stream & memcpy_3d(Type *, size_t, size_t, const Type *, size_t, size_t, size_t, size_t, size_t) = delete;
 
 
 		/**
@@ -266,25 +271,16 @@ namespace NS_NAMESPACE
 	public:
 
 		/**
-		 *	@brief		Copies data between 2D objects.
-		 *	@param[in]	dst - Destination memory address.
-		 *	@param[in]	dst_pitch - Pitch of destination memory.
-		 *	@param[in]	src - Source memory address.
-		 *	@param[in]	src_pitch - Pitch of source memory.
-		 *	@param[in]	width - Width of matrix transfer (columns).
-		 *	@param[in]	height - Height of matrix transfer (rows).
-		 *	@param[in]	extent - Extent of matrix transfer.
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@warning	The memory areas may not overlap. \p width must not exceed either \p dst_pitch or \p src_pitch.
+		 *	@brief		Copies a rectangle between linear buffers. Width and pitches are in bytes.
+		 *	@warning	The memory areas may not overlap.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type> Stream & memcpy_2d(Type * dst, size_t dst_pitch, const Type * src, size_t src_pitch, size_t width, size_t height)
+		Stream & memcpy_2d(void * dst, size_t dst_pitch, const void * src, size_t src_pitch, size_t width, size_t height)
 		{
-			if constexpr (!std::is_same_v<Type, void>)
-				return this->memcpy_linear(dst, dst_pitch, 0, src, src_pitch, 0, width * sizeof(Type), height, 1);
-			else
-				return this->memcpy_linear(dst, dst_pitch, 0, src, src_pitch, 0, width, height, 1);
+			return this->memcpy_linear(dst, dst_pitch, 0, src, src_pitch, 0, width, height, 1);
 		}
+
+		template<typename Type> Stream & memcpy_2d(Type *, size_t, const Type *, size_t, size_t, size_t) = delete;
 
 
 		/**
@@ -337,110 +333,16 @@ namespace NS_NAMESPACE
 	public:
 
 		/**
-		 *	@brief		Copies all elements of a 3D device span to the origin of another 3D device span.
-		 *	@param[in]	dst - Writable destination span.
-		 *	@param[in]	src - Source span.
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@note		The copy is enqueued asynchronously on this stream.
-		 *	@warning	The memory areas may not overlap. Each dimension of \p dst must be at least as large as the
-		 *				corresponding dimension of \p src.
+		 *	@brief		Copies bytes between non-overlapping memory regions.
+		 *	@param[in]	bytes - Number of bytes to copy.
+		 *	@note		Use copy() for an element count.
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type, size_t Width, size_t Height, size_t Depth>
-		Stream & memcpy(dev::Span3D<Type, Width, Height, Depth> dst, dev::Span3D<const std::type_identity_t<Type>> src)
+		Stream & memcpy(void * dst, const void * src, size_t bytes)
 		{
-			NS_ASSERT(dst.width() >= src.width() && dst.height() >= src.height() && dst.depth() >= src.depth());
-
-			return this->memcpy_3d(dst.data(), dst.pitch(), dst.height(), src.data(), src.pitch(), src.height(), src.width(), src.height(), src.depth());
+			return this->memcpy_linear(dst, 0, 0, src, 0, 0, bytes, 1, 1);
 		}
-
-
-		/**
-		 *	@brief		Copies all elements of a 2D device span to the origin of another 2D device span.
-		 *	@param[in]	dst - Writable destination span.
-		 *	@param[in]	src - Source span.
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@note		The copy is enqueued asynchronously on this stream.
-		 *	@warning	The memory areas may not overlap. Each dimension of \p dst must be at least as large as the
-		 *				corresponding dimension of \p src.
-		 *	@throw		ErrorCode - If the CUDA operation fails.
-		 */
-		template<typename Type, size_t Width, size_t Height>
-		Stream & memcpy(dev::Span2D<Type, Width, Height> dst, dev::Span2D<const std::type_identity_t<Type>> src)
-		{
-			NS_ASSERT(dst.width() >= src.width() && dst.height() >= src.height());
-
-			return this->memcpy_2d(dst.data(), dst.pitch(), src.data(), src.pitch(), src.width(), src.height());
-		}
-
-
-		/**
-		 *	@brief		Copies all elements of a 1D device span to the beginning of another 1D device span.
-		 *	@param[in]	dst - Writable destination span.
-		 *	@param[in]	src - Source span.
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@note		The copy is enqueued asynchronously on this stream.
-		 *	@warning	The memory areas may not overlap. The size of \p dst must be at least the size of \p src.
-		 *	@throw		ErrorCode - If the CUDA operation fails.
-		 */
-		template<typename Type, size_t DstExtent, size_t SrcExtent> Stream & memcpy(dev::Span<Type, DstExtent> dst, dev::Span<const std::type_identity_t<Type>, SrcExtent> src)
-		{
-			NS_ASSERT(dst.size() >= src.size());
-
-			return this->memcpy(dst.data(), src.data(), src.size());
-		}
-
-
-		/**
-		 *	@brief		Copies all elements of a host span to the beginning of a 1D device span.
-		 *	@param[in]	dst - Writable device span.
-		 *	@param[in]	src - Read-only host span.
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@note		Keep the host storage alive and unchanged until the asynchronous copy completes.
-		 *	@warning	The memory areas may not overlap. The size of \p dst must be at least the size of \p src.
-		 *	@throw		ErrorCode - If the CUDA operation fails.
-		 */
-		template<typename Type, size_t Extent> Stream & memcpy(dev::Span<Type, Extent> dst, Span<const Type> src)
-		{
-			NS_ASSERT(dst.size() >= src.size());
-
-			return this->memcpy(dst.data(), src.data(), src.size());
-		}
-
-
-		/**
-		 *	@brief		Copies all elements of a 1D device span to the beginning of a host span.
-		 *	@param[in]	dst - Writable host span.
-		 *	@param[in]	src - Read-only device span.
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@note		Keep the host storage alive and wait for the asynchronous copy to complete before accessing it.
-		 *	@warning	The memory areas may not overlap. The size of \p dst must be at least the size of \p src.
-		 *	@throw		ErrorCode - If the CUDA operation fails.
-		 */
-		template<typename Type, size_t Extent> Stream & memcpy(Span<Type> dst, dev::Span<const Type, Extent> src)
-		{
-			NS_ASSERT(dst.size() >= src.size());
-
-			return this->memcpy(dst.data(), src.data(), src.size());
-		}
-
-
-		/**
-		 *	@brief		Copies \p count bytes from the memory area pointed to by \p src to the memory area pointed to by \p dst.
-		 *	@param[in]	dst - Destination memory address.
-		 *	@param[in]	src - Source memory address.
-		 *	@param[in]	count - If Type is void: bytes to copy. Otherwise, number of elements to copy.
-		 * 	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@note		Copying memory on different devices is also available.
-		 *	@throw		ErrorCode - If the CUDA operation fails.
-		 */
-		template<typename Type> Stream & memcpy(Type * dst, const Type * src, size_t count)
-		{
-			if constexpr (!std::is_same_v<Type, void>)
-				return this->memcpy_linear(dst, 0, 0, src, 0, 0, count * sizeof(Type), 1, 1);
-			else
-				return this->memcpy_linear(dst, 0, 0, src, 0, 0, count, 1, 1);
-		}
+		template<typename Type> Stream & memcpy(Type*, const Type*, size_t) = delete;
 
 
 		/**
@@ -539,6 +441,98 @@ namespace NS_NAMESPACE
 	public:
 
 		/**
+		 *	@brief		Copies count elements between non-overlapping buffers.
+		 *	@note		Matching trivially copyable types use a byte transfer. Otherwise both
+		 *				pointers must be accessible to this stream's device. Include launch_utils.cuh
+		 *				in a CUDA translation unit for element-wise conversion.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Dst, typename Src> Stream & copy(Dst * dst, const Src * src, size_t count) requires(!std::is_const_v<Dst> && !std::is_void_v<Dst> && !std::is_void_v<Src>)
+		{
+			if constexpr (can_memcpy<Dst, Src>)
+				return this->memcpy(static_cast<void*>(dst), src, count * sizeof(Dst));
+			else
+				return this->copy_kernel(dev::MDSpan(dst, count), dev::MDSpan(src, count));
+		}
+
+
+		//!	@brief		Copies the source elements to the beginning of a writable device span.
+		template<typename Dst, size_t DstExtent, typename Src, size_t SrcExtent> Stream & copy(dev::Span<Dst, DstExtent> dst, dev::Span<Src, SrcExtent> src) requires(!std::is_const_v<Dst>)
+		{
+			NS_ASSERT(dst.size() >= src.size());
+
+			return this->copy(dst.data(), src.data(), src.size());
+		}
+
+
+		/**
+		 *	@brief		Copies a host span to the beginning of a device span.
+		 *	@warning	Keep the host storage alive and unchanged until the asynchronous copy completes.
+		 */
+		template<typename Type, size_t Extent> Stream & copy(dev::Span<Type, Extent> dst, Span<const Type> src) requires(!std::is_const_v<Type> && can_memcpy<Type, Type>)
+		{
+			NS_ASSERT(dst.size() >= src.size());
+
+			return this->copy(dst.data(), src.data(), src.size());
+		}
+
+
+		/**
+		 *	@brief		Copies a device span to the beginning of a host span.
+		 *	@warning	Keep the host storage alive and wait for the copy to complete before accessing it.
+		 */
+		template<typename Type, size_t Extent> Stream & copy(Span<Type> dst, dev::Span<const Type, Extent> src) requires(can_memcpy<Type, Type>)
+		{
+			NS_ASSERT(dst.size() >= src.size());
+
+			return this->copy(dst.data(), src.data(), src.size());
+		}
+
+
+		/**
+		 *	@brief		Copies the source region to the origin of an equally ranked device view.
+		 *	@note		Each view retains its own strides. Conversions and custom accessors use
+		 *				a kernel instantiated in the calling CUDA translation unit.
+		 *	@warning	The views may not overlap. Each destination dimension must cover the source.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 */
+		template<typename Dst, typename DstShape, typename DstLayout, typename DstAccessor,
+			     typename Src, typename SrcShape, typename SrcLayout, typename SrcAccessor>
+		Stream & copy(dev::MDSpan<Dst, DstShape, DstLayout, DstAccessor> dst, dev::MDSpan<Src, SrcShape, SrcLayout, SrcAccessor> src) requires(!std::is_const_v<Dst> && DstShape::rank() == SrcShape::rank())
+		{
+			constexpr size_t rank = SrcShape::rank();
+
+			for (size_t i = 0; i < rank; ++i)
+			{
+				NS_ASSERT(static_cast<size_t>(dst.extent(i)) >= static_cast<size_t>(src.extent(i)));
+			}
+
+			if constexpr (rank <= 3 && can_memcpy<Dst, Src> && std::is_same_v<DstAccessor, dev::DefaultAccessor<Dst>> && std::is_same_v<SrcAccessor, dev::DefaultAccessor<Src>> && decltype(dst)::is_always_strided() && decltype(src)::is_always_strided())
+			{
+				detail::CopyRegion region;
+
+				if constexpr (rank > 0)
+				{
+					for (size_t i = 0; i < rank; ++i)
+					{
+						const size_t dim = rank - 1 - i;
+						region.extent[i] = src.extent(dim);
+						region.dst_stride[i] = dst.stride(dim);
+						region.src_stride[i] = src.stride(dim);
+					}
+				}
+
+				return this->copy_strided(dst.data_handle(), src.data_handle(), region, sizeof(Dst));
+			}
+			else
+			{
+				return this->copy_kernel(dst, src);
+			}
+		}
+
+	public:
+
+		/**
 		 *	@brief		Initialize or set device memory to a value.
 		 *	@param[in]	values - Pointer to the device memory.
 		 *	@param[in]	value - Value to set for.
@@ -561,42 +555,20 @@ namespace NS_NAMESPACE
 		 *	@warning	Only available in *.cu files (CUDA compilation required).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type, size_t Extent> Stream & fill(dev::Span<Type, Extent> values, Type value, int block_size = 256)
+		template<typename Type, size_t Extent> Stream & fill(dev::Span<Type, Extent> values, std::type_identity_t<Type> value, int block_size = 256) requires(!std::is_const_v<Type>)
 		{
 			return this->fill<Type>(values.data(), value, values.size(), block_size);
 		}
 
 
 		/**
-		 *	@brief		Fills all elements of a 2D device span with a constant value.
-		 *	@param[in]	values - Writable device span.
-		 *	@param[in]	value - Value to assign to each element.
+		 *	@brief		Fills the logical elements of a writable device view, preserving any padding.
 		 *	@param[in]	block_size - CUDA thread block size (default = 256).
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@note		Filling is enqueued on this stream.
 		 *	@warning	Only available in *.cu files (CUDA compilation required).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		template<typename Type, size_t Width, size_t Height> Stream & fill(dev::Span2D<Type, Width, Height> values, Type value, int block_size = 256)
-		{
-			return this->fill<Type>(values.data(), value, values.size(), block_size);
-		}
-
-
-		/**
-		 *	@brief		Fills all elements of a 3D device span with a constant value.
-		 *	@param[in]	values - Writable device span.
-		 *	@param[in]	value - Value to assign to each element.
-		 *	@param[in]	block_size - CUDA thread block size (default = 256).
-		 *	@retval		Stream - Reference to this stream (enables method chaining).
-		 *	@note		Filling is enqueued on this stream.
-		 *	@warning	Only available in *.cu files (CUDA compilation required).
-		 *	@throw		ErrorCode - If the CUDA operation fails.
-		 */
-		template<typename Type, size_t Width, size_t Height, size_t Depth> Stream & fill(dev::Span3D<Type, Width, Height, Depth> values, Type value, int block_size = 256)
-		{
-			return this->fill<Type>(values.data(), value, values.size(), block_size);
-		}
+		template<typename Type, typename Shape, typename Layout, typename Accessor>
+		Stream & fill(dev::MDSpan<Type, Shape, Layout, Accessor> values, std::type_identity_t<Type> value, int block_size = 256) requires(!std::is_const_v<Type>);
 
 
 		/**
@@ -652,6 +624,13 @@ namespace NS_NAMESPACE
 		}
 		
 	private:
+
+		//!	@brief		Copies a strided region with the same element representation from C++ or CUDA.
+		NS_API Stream & copy_strided(void * dst, const void * src, const detail::CopyRegion & region, size_t element_size);
+
+		//!	@brief		Instantiates element-wise conversion and custom accessors in launch_utils.cuh.
+		template<typename Dst, typename Src> auto & copy_kernel(Dst dst, Src src);
+
 
 		/**
 		 *	@brief		Copies data between linear memory.
@@ -761,12 +740,9 @@ namespace NS_NAMESPACE
 
 	private:
 
-		Device * const				device_;
-
-		cudaStream_t  				stream_;
-
-		bool						force_sync_;
-
-		int							priority_;
+		Device * const		device_;
+		cudaStream_t  		stream_;
+		bool				force_sync_;
+		int					priority_;
 	};
 }

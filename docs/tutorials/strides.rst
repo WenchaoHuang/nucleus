@@ -131,6 +131,22 @@ If both rows are written into the second row of the parent, check whether
 you used the tile width as its row stride. If the second row is far away
 or the kernel fails, check whether you supplied bytes to ``LayoutStride``.
 
+Copy a rectangle on the device
+------------------------------
+
+Use the tile directly to copy just its logical elements. Here the
+destination is packed and each integer is converted to a float.
+
+.. code-block:: cuda
+
+	ns::Array2D<float> values(device->default_allocator(), 3, 2);
+	stream.copy(values.span(), tile);
+	stream.fill(tile, -1);
+	stream.sync();
+
+The fill touches the six cells of the original tile after their
+values have been copied. It leaves the surrounding border intact.
+
 .. _pitched-copies:
 
 Copy a rectangle to the host
@@ -143,9 +159,9 @@ below and adapt the check to the six-element result.
 .. code-block:: cuda
 
 	std::array<int, 6> packed{};
-	stream.memcpy_2d(packed.data(), 3 * sizeof(int),
+	stream.memcpy_2d(static_cast<void*>(packed.data()), 3 * sizeof(int),
 	                 tile.data_handle(), tile.stride(0) * sizeof(int),
-	                 tile.extent(1), tile.extent(0));
+	                 tile.extent(1) * sizeof(int), tile.extent(0));
 	stream.sync();
 
 The destination pitch is 12 bytes and the source pitch is 24 bytes.
@@ -160,7 +176,8 @@ An ``ns::Array3D<float>(allocator, width, height, depth)`` has packed
 strides ``{height * width, width, 1}``. In the kernel use
 ``volume(z, y, x)``. Use ``volume.subspan(x, y, z, w, h, d)`` to select an
 interior box. The box keeps both the row and plane strides of the parent.
-For a pitched copy, pass its data handle, the parent pitch and the parent
+Pass the box to ``copy`` or ``fill`` for device operations. For a pitched
+host transfer, pass its data handle, the parent pitch and the parent
 slice height to ``memcpy_3d`` as described in :doc:`/api/streams`.
 
 For layout choices, static dimensions and byte views see :doc:`/api/views`.

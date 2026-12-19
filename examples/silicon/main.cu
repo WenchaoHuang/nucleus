@@ -90,7 +90,7 @@ int main(int argc, char ** argv)
 		stream.launch(draw_dust, ns::ceil_div(dust_count, 256), 256)(scene.span(), phase);
 		stream.launch(downsample, glow_grid, block)(scene.cspan(), surface.accessor());
 		stream.launch(develop, grid, block)(scene.cspan(), texture.accessor(), pixels.span());
-		stream.memcpy(frame, pixels.cspan()).sync();
+		stream.copy(frame, pixels.cspan()).sync();
 	};
 
 	if (render)

@@ -141,8 +141,8 @@ int main()
 		stream1.launch(paint_kernel, ns::ceil_div(num_pixels, block_size), block_size)(d_pixels1, width, 1.0f / height, t, num_pixels, 1);
 
 		size_t offset = d_pixels0.size() / 2;
-		stream0.memcpy(h_pixels.data(), d_pixels0.data(), d_pixels0.size() / 2);
-		stream1.memcpy(h_pixels.data() + offset, d_pixels1.data() + offset, d_pixels0.size() / 2);
+		stream0.copy(h_pixels.data(), d_pixels0.data(), d_pixels0.size() / 2);
+		stream1.copy(h_pixels.data() + offset, d_pixels1.data() + offset, d_pixels0.size() / 2);
 
 		stream0.sync();
 		stream1.sync();

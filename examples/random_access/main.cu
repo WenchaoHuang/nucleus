@@ -99,7 +99,7 @@ int main()
 			indices[i] = i;
 		}
 
-		stream.memcpy(sequential_indices.span(), indices).sync();
+		stream.copy(sequential_indices.span(), indices).sync();
 
 		std::sort(keyValues.begin(), keyValues.end());
 
@@ -108,7 +108,7 @@ int main()
 			indices[i] = keyValues[i].second;
 		}
 
-		stream.memcpy(random_indices.span(), indices).sync();
+		stream.copy(random_indices.span(), indices).sync();
 
 		constexpr int block_size = 128;
 		constexpr size_t ratio = 1000000000;

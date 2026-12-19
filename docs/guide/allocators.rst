@@ -52,8 +52,8 @@ See the `CUDA synchronization rules
 
 	ns::Span<int> host(staging.data(), staging.size());
 	std::iota(host.begin(), host.end(), 0);
-	stream.memcpy(values.span(), host);
-	stream.memcpy(host, values.cspan()).sync();
+	stream.copy(values.span(), host);
+	stream.copy(host, values.cspan()).sync();
 
 The host view makes the staging buffer's role explicit. Include
 ``<nucleus/allocator.h>`` for the complete allocator type and

@@ -87,8 +87,8 @@ int main()
 
 				for (int i = 0; i < samples; i++)
 				{
-					stream.memcpy(pageable_span, device_span);
-					stream.memcpy(device_span, pageable_span);
+					stream.copy(pageable_span, device_span);
+					stream.copy(device_span, pageable_span);
 				}
 
 				elapsed = timer.get_future();
@@ -102,8 +102,8 @@ int main()
 
 				for (int i = 0; i < samples; i++)
 				{
-					stream.memcpy(pinned_span, device_span);
-					stream.memcpy(device_span, pinned_span);
+					stream.copy(pinned_span, device_span);
+					stream.copy(device_span, pinned_span);
 				}
 
 				elapsed = timer.get_future();
@@ -117,8 +117,8 @@ int main()
 
 				for (int i = 0; i < samples; i++)
 				{
-					stream.memcpy(pageable.data(), pinned.data(), test_count);
-					stream.memcpy(pinned.data(), pageable.data(), test_count);
+					stream.copy(pageable.data(), pinned.data(), test_count);
+					stream.copy(pinned.data(), pageable.data(), test_count);
 				}
 
 				elapsed = timer.get_future();

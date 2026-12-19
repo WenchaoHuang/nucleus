@@ -103,7 +103,7 @@ int main()
 	const dim3 block(16, 16);
 	const dim3 grid(ns::ceil_div(width, block.x), ns::ceil_div(height, block.y));
 	stream.launch(render, grid, block)(frame.span());
-	stream.memcpy(host.data(), frame.data(), frame.size());
+	stream.copy(host.data(), frame.data(), frame.size());
 	stream.sync();
 
 	std::ofstream file("julia.ppm", std::ios::binary);

@@ -56,12 +56,13 @@ dimension is zero, the launch helper skips submission. ``CUDA_for(i, n)``
 is an alias for the one-dimensional ``NS_BOUNDS_CHECK`` guard. Use
 explicit x, y and z coordinates for a multidimensional launch.
 
-Copy spans
-----------
+Copy elements
+-------------
 
-The destination comes first in every overload. Use matching unqualified
-element types, a writable destination and a readable source. A const
-source view communicates the read-only contract explicitly.
+.. cpp:function:: template<typename Dst, typename Src> Stream &ns::Stream::copy(Dst *dst, const Src *src, size_t count)
+
+	Copy ``count`` elements. The destination comes first and the regions
+	must be disjoint. Use a view to supply the count or shape automatically.
 
 .. code-block:: cuda
 
@@ -69,43 +70,73 @@ source view communicates the read-only contract explicitly.
 	ns::Array<int> a(device->default_allocator(), 16);
 	ns::Array<int> b(device->default_allocator(), 32);
 
-	stream.memcpy(a.span(), host);
-	stream.memcpy(b.subspan(8), a.cspan());
-	stream.memcpy(host, b.csubspan(8, 16)).sync();
+	stream.copy(a.span(), host);
+	stream.copy(b.subspan(8), a.cspan());
+	stream.copy(host, b.csubspan(8, 16)).sync();
 
 The middle copy writes indices 8 through 23. The readback deliberately
 selects the initialized part of ``b``.
 
 * A one-dimensional copy transfers ``src.size()`` elements. A host
   ``ns::Span`` can be paired with a ``dev::Span`` in either direction.
-  The host can also supply a compatible contiguous vector or array.
+  Use matching trivially copyable element types. The host can also
+  supply a compatible contiguous vector or array.
 * Two device spans can have different static or dynamic extents.
   The destination must have room for the whole source.
-* Two ``dev::Span2D`` or two ``dev::Span3D`` views copy the source
-  rectangle or volume from the origin. Every destination dimension
-  must cover its corresponding source dimension.
+* ``dev::Span2D``, ``dev::Span3D`` and ``dev::MDSpan`` views of equal
+  rank copy the source region to the destination origin. Every destination
+  dimension must cover the corresponding source dimension.
 
 The checks are host assertions. No overload clamps a copy to the smaller
 size. A 2 × 6 destination cannot hold a 3 × 4 source rectangle even though
 their element counts are equal. See :doc:`/tutorials/copies`.
 
-Copy pointers and pitched storage
----------------------------------
+Device views can have different element types. For example, copy a
+3 × 2 tile of integers into a larger floating-point grid.
 
-.. cpp:function:: template<typename T> Stream &ns::Stream::memcpy(T *dst, const T *src, size_t count)
+.. code-block:: cuda
 
-	Transfer ``count`` elements. If ``T`` is ``void``, use bytes.
+	ns::Array2D<int> src(device->default_allocator(), 6, 4);
+	ns::Array2D<float> dst(device->default_allocator(), 8, 5);
+	stream.fill(src.span(), 7).fill(dst.span(), -1.0f);
+	stream.copy(dst.subspan(2, 1), src.csubspan<3, 2>(1, 1));
+	stream.sync();
 
-.. cpp:function:: template<typename T> Stream &ns::Stream::memcpy_2d(T *dst, size_t dst_pitch, const T *src, size_t src_pitch, size_t width, size_t height)
+Both views retain their own strides. Only the six selected destination
+elements become ``7.0f``. A conversion uses ``static_cast<Dst>`` on each
+element. Both buffers must be accessible to the stream's device, including
+when passing raw pointers. For host data, upload to a matching device
+buffer before converting or convert on the device before downloading.
 
-	Specify both pitches in bytes, width in elements for typed pointers
-	and height in rows. With ``void *`` arguments width is in bytes.
+Ordinary C++ callers can copy matching trivially copyable types through
+pointers, spans and strided views of rank up to three with the default
+accessor. Nucleus uses a linear or pitched transfer when possible and
+a device kernel for other strides. For type conversions, custom accessors
+or higher ranks, include ``<nucleus/launch_utils.cuh>`` in a CUDA source file.
 
-.. cpp:function:: template<typename T> Stream &ns::Stream::memcpy_3d(T *dst, size_t dst_pitch, size_t dst_height, const T *src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth)
+Copy bytes and pitched storage
+------------------------------
 
-	Each linear buffer supplies its pitch in bytes and the height in rows
-	of a full slice. The final width, height and depth describe the region
-	to copy. The byte distance between slices is ``pitch * slice_height``.
+.. cpp:function:: Stream &ns::Stream::memcpy(void *dst, const void *src, size_t bytes)
+
+	Transfer exactly ``bytes`` bytes without converting elements.
+
+.. cpp:function:: Stream &ns::Stream::memcpy_2d(void *dst, size_t dst_pitch, const void *src, size_t src_pitch, size_t width, size_t height)
+
+	Specify both pitches and the width in bytes, and the height in rows.
+
+.. cpp:function:: Stream &ns::Stream::memcpy_3d(void *dst, size_t dst_pitch, size_t dst_height, const void *src, size_t src_pitch, size_t src_height, size_t width, size_t height, size_t depth)
+
+	Specify width and both pitches in bytes. Each buffer supplies the
+	height of a full slice in rows. The final height and depth specify
+	the rows and slices to copy. The slice spacing is ``pitch * slice_height``.
+
+.. important::
+
+	Migrate calls that used typed pointers and element counts to ``copy``.
+	The old matching pointer signatures are deleted to catch unit mistakes.
+	For a byte transfer between matching typed pointers, cast one endpoint
+	to ``void *`` or ``const void *`` and supply a byte count or byte width.
 
 For example, number a packed 5 × 4 × 3 volume in linear order, then
 download the 2 × 2 × 2 box whose origin is ``(1, 1, 1)``. The first
@@ -117,13 +148,13 @@ two rows per slice. Include ``<numeric>`` for ``std::iota``.
 	ns::Array3D<int> volume(device->default_allocator(), 5, 4, 3);
 	std::vector<int> source(volume.size());
 	std::iota(source.begin(), source.end(), 0);
-	stream.memcpy(volume.data(), source.data(), source.size());
+	stream.copy(volume.data(), source.data(), source.size());
 	std::array<int, 8> box{};
 	const auto slice = volume.width() * volume.height();
 	const auto origin = slice + volume.width() + 1;
-	stream.memcpy_3d(box.data(), 2 * sizeof(int), 2,
+	stream.memcpy_3d(static_cast<void*>(box.data()), 2 * sizeof(int), 2,
 	                 volume.data() + origin, volume.pitch(), volume.height(),
-	                 2, 2, 2).sync();
+	                 2 * sizeof(int), 2, 2).sync();
 
 The box contains ``26 27 31 32`` in its first slice and ``46 47 51 52``
 in its second. The difference of 20 between corresponding elements
@@ -146,7 +177,9 @@ Fill elements or set bytes
 	Repeat a byte across the specified byte count.
 
 Both functions also accept a packed ``Span``, ``Span2D`` or ``Span3D``
-device view. The view supplies the size. On a span, the optional third
+device view. ``fill`` also accepts a strided ``MDSpan``, including a
+rectangle or box returned by ``subspan``, and leaves the padding untouched.
+The view supplies the size. On a span, the optional third
 argument to ``fill`` is the **block size**. To fill a prefix, pass a
 shorter view. For a device array of 16 floats, these two calls set the
 first half to ``1.0f`` and the second half to zero.

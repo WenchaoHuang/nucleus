@@ -98,12 +98,12 @@ leave 235 elements unchanged.
 
 .. literalinclude:: code/first_kernel.cu
 	:language: cuda
-	:start-at: stream.memcpy(values
+	:start-at: stream.copy(values
 	:end-at: stream.sync();
 	:dedent: 1
 	:emphasize-lines: 2
 
-The first argument of ``memcpy`` is always the destination. The upload
+The first argument of ``copy`` is always the destination. The upload
 uses a writable device span and the readback uses a const device span.
 The host vector converts to an appropriate host view in each call.
 

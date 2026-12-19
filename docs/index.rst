@@ -73,7 +73,7 @@ These four lines are the complete submission sequence.
 
 .. literalinclude:: tutorials/code/first_kernel.cu
 	:language: cuda
-	:start-at: stream.memcpy(values.span()
+	:start-at: stream.copy(values.span()
 	:end-at: stream.sync();
 	:dedent: 1
 

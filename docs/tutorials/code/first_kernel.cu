@@ -52,9 +52,9 @@ int main()
 	constexpr int block_size = 256;
 	const auto blocks = ns::ceil_div(count, block_size);
 
-	stream.memcpy(values.span(), host);
+	stream.copy(values.span(), host);
 	stream.launch(affine, blocks, block_size)(values.span(), 2, 1);
-	stream.memcpy(host, values.cspan());
+	stream.copy(host, values.cspan());
 	stream.sync();
 
 	for (int i = 0; i < count; i++)

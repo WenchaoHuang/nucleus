@@ -206,9 +206,9 @@ void test_dev_span()
 	int result = 0;
 	const int input[] = { 0, 2, 3 };
 
-	stream.memcpy(values.data(), input, 3);
+	stream.copy(values.data(), input, 3);
 	stream.launch(test_span_kernel, 1, 1)(values.span());
-	stream.memcpy(&result, values.data(), 1).sync();
+	stream.copy(&result, values.data(), 1).sync();
 
 	if (result != 5)
 		throw std::runtime_error("Incorrect device span result");

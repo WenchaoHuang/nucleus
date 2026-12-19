@@ -63,7 +63,7 @@ void test_memory_pool()
 			auto values = arena.allocate<int>(1024);
 
 			stream->memset(values.data(), 0x12, values.size_bytes()).record(ready);
-			consumer.wait_for(ready).memcpy(&result, values.data() + 1023, 1).record(done);
+			consumer.wait_for(ready).copy(&result, values.data() + 1023, 1).record(done);
 			stream->wait_for(done).sync();
 
 			if (result != 0x12121212 || pool.used_bytes() < arena.capacity() || pool.reserved_bytes() < pool.used_bytes())
@@ -94,7 +94,7 @@ void test_memory_pool()
 
 	int result = 0;
 
-	owner.lock()->memcpy(&result, retained.data(), 1).sync();
+	owner.lock()->copy(&result, retained.data(), 1).sync();
 
 	retained.release();
 

@@ -87,7 +87,7 @@ plus ``<array>`` and ``<iostream>``.
 		std::array<int, 4> host{};
 
 		stream.fill(values.span(), device->id());
-		stream.memcpy(host, values.cspan()).sync();
+		stream.copy(host, values.cspan()).sync();
 		std::cout << "GPU " << host.front() << '\n';
 	}
 

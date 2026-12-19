@@ -55,8 +55,8 @@ int main()
 		auto keys = arena.allocate<int>(count);
 		auto scores = arena.allocate2D<float>(4, 2);
 		stream->fill(keys, pass).fill(scores, 0.5f * pass);
-		stream->memcpy(ids, keys);
-		stream->memcpy(weights.data(), scores.data(), count);
+		stream->copy(ids, keys);
+		stream->copy(weights.data(), scores.data(), count);
 		stream->sync();
 
 		for (size_t i = 0; i < count; i++)

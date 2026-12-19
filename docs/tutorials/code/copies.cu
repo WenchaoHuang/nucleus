@@ -41,11 +41,11 @@ int main()
 	ns::Array<int> source(allocator, input.size());
 	ns::Array<int> buffer(allocator, result.size());
 
-	stream.memcpy(source.span(), input);
+	stream.copy(source.span(), input);
 	stream.fill(buffer.span(), -1);
-	stream.memcpy(buffer.subspan(2), source.cspan());
+	stream.copy(buffer.subspan(2), source.cspan());
 	stream.memset(buffer.subspan(6, 2), 0);
-	stream.memcpy(result, buffer.cspan());
+	stream.copy(result, buffer.cspan());
 	stream.sync();
 
 	for (int value : result)

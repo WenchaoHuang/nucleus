@@ -93,9 +93,73 @@ namespace NS_NAMESPACE
 
 	namespace kernel
 	{
-		template<typename Type> __global__ void memset(Type * values, Type value, size_t count)
+		// Keep header-defined kernel entries local to each CUDA translation unit.
+		template<typename Type> static __global__ void memset(Type * values, Type value, size_t count)
 		{
-			CUDA_for(i, count);					values[i] = value;
+			const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+
+			if (i < count)
+				values[i] = value;
+		}
+
+
+		//!	@brief		Expands a logical element number without including any padding.
+		template<typename Shape> __device__ void coordinates(const Shape & shape, size_t i, size_t * indices)
+		{
+			for (size_t dim = Shape::rank() - 1; dim > 0; --dim)
+			{
+				indices[dim] = i % shape.extent(dim);
+
+				i /= shape.extent(dim);
+			}
+
+			indices[0] = i;
+		}
+
+
+		//!	@brief		Uses the same logical coordinates in both views, including a larger destination.
+		template<typename Dst, typename Src> static __global__ void copy(Dst dst, Src src)
+		{
+			const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+
+			if (i >= src.size())
+				return;
+
+			if constexpr (Src::rank() == 0)
+			{
+				dst() = static_cast<typename Dst::value_type>(src());
+			}
+			else
+			{
+				size_t indices[Src::rank()];
+
+				coordinates(src.extents(), i, indices);
+
+				dst[indices] = static_cast<typename Dst::value_type>(src[indices]);
+			}
+		}
+
+
+		//!	@brief		Assigns through the view's mapping and accessor.
+		template<typename View> static __global__ void fill(View values, typename View::value_type value)
+		{
+			const size_t i = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+
+			if (i >= values.size())
+				return;
+
+			if constexpr (View::rank() == 0)
+			{
+				values() = value;
+			}
+			else
+			{
+				size_t indices[View::rank()];
+
+				coordinates(values.extents(), i, indices);
+
+				values[indices] = value;
+			}
 		}
 	}
 
@@ -157,6 +221,27 @@ namespace NS_NAMESPACE
 	template<> inline auto Stream::launch(KernelFunc<> func, const dim3 & grid_dim, const dim3 & block_dim, size_t shared_mem)
 	{
 		return [=, this]() -> Stream& { return this->launch_kernel_impl(reinterpret_cast<const void*>(func), grid_dim, block_dim, shared_mem, nullptr); };
+	}
+
+
+	//!	@brief		Launches an element-wise copy on the calling stream.
+	template<typename Dst, typename Src> auto & Stream::copy_kernel(Dst dst, Src src)
+	{
+		return this->launch(kernel::copy<Dst, Src>, ns::ceil_div(src.size(), 256), 256)(dst, src);
+	}
+
+
+	//!	@brief		Packed views with a default accessor can be filled as a single linear range.
+	template<typename Type, typename Shape, typename Layout, typename Accessor>
+	Stream & Stream::fill(dev::MDSpan<Type, Shape, Layout, Accessor> values, std::type_identity_t<Type> value, int block_size) requires(!std::is_const_v<Type>)
+	{
+		if constexpr (std::is_same_v<Accessor, dev::DefaultAccessor<Type>>)
+		{
+			if (values.is_unique() && values.is_exhaustive())
+				return this->fill<Type>(values.data_handle(), value, values.size(), block_size);
+		}
+
+		return this->launch(kernel::fill<decltype(values)>, ns::ceil_div(values.size(), block_size), block_size)(values, value);
 	}
 
 

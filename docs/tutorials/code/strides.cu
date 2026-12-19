@@ -57,7 +57,7 @@ int main()
 
 	stream.launch(number_cells, dim3(1), dim3(8, 8))(tile);
 	std::array<int, width * height> host{};
-	stream.memcpy(host.data(), grid.data(), grid.size());
+	stream.copy(host.data(), grid.data(), grid.size());
 	stream.sync();
 
 	for (size_t i = 0; i < host.size(); i++)

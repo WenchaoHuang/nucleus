@@ -23,6 +23,7 @@
 #include <vector>
 #include <nucleus/array.h>
 #include <nucleus/device.h>
+#include <nucleus/stream.h>
 #include <nucleus/runtime.h>
 #include <nucleus/array_2d.h>
 #include <nucleus/array_3d.h>
@@ -36,8 +37,38 @@ static void test(dev::Span<int> a, dev::Span2D<const float> b, dev::Span3D<float
 }
 
 
+//!	@brief		Same-type copies, including a change of layout, are available from ordinary C++.
+static void test_array_copy()
+{
+	auto device = ns::Runtime::device(0);
+	auto allocator = device->default_allocator();
+	ns::Stream stream(device);
+	ns::Array2D<int> src(allocator, 4, 3);
+	ns::Array2D<int> dst(allocator, 5, 3);
+	ns::Array<int> packed(allocator, 6);
+	const int values[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+	int result[15]{};
+	int transposed[6]{};
+
+	using Columns = dev::MDSpan<int, dev::Extents<size_t, 2, 3>, dev::LayoutLeft>;
+	stream.copy(src.data(), values, 12).memset(dst.span(), 0);
+	stream.copy(dst.subspan(1, 1), src.csubspan<3, 2>(1, 0));
+	stream.copy(Columns(packed.data()), dst.csubspan(1, 1, 3, 2));
+	stream.copy(result, dst.data(), 15).copy(transposed, packed.cspan()).sync();
+
+	const int expected[] = { 0, 0, 0, 0, 0, 0, 2, 3, 4, 0, 0, 6, 7, 8, 0 };
+	const int columns[] = { 2, 6, 3, 7, 4, 8 };
+	for (size_t i = 0; i < 15; ++i)
+		assert(result[i] == expected[i]);
+	for (size_t i = 0; i < 6; ++i)
+		assert(transposed[i] == columns[i]);
+}
+
+
 void test_array()
 {
+	test_array_copy();
+
 	auto device	   = ns::Runtime::device(0);
 	auto allocator = device->default_allocator();
 

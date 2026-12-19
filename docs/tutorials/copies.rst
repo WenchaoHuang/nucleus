@@ -35,7 +35,7 @@ Calling ``span()`` borrows a writable range from a mutable array.
 
 .. literalinclude:: code/copies.cu
 	:language: cuda
-	:start-at: stream.memcpy(source
+	:start-at: stream.copy(source
 	:end-at: stream.fill
 	:dedent: 1
 
@@ -46,7 +46,7 @@ works too. For a partial host upload, select the range explicitly.
 .. code-block:: cuda
 
 	ns::Span<const int> selected(input);
-	stream.memcpy(source.span(), selected.first(2));
+	stream.copy(source.span(), selected.first(2));
 
 This variation only initializes the first two device elements. If you use
 it, limit the next copy to ``source.cspan().first(2)`` as well. An
@@ -61,7 +61,7 @@ Use a value of the same type as the destination. For example, pass
 
 .. literalinclude:: code/copies.cu
 	:language: cuda
-	:start-at: stream.memcpy(buffer
+	:start-at: stream.copy(buffer
 	:end-at: stream.memset
 	:dedent: 1
 
@@ -103,7 +103,7 @@ integer data, repeating a zero byte is sufficient.
 
 .. literalinclude:: code/copies.cu
 	:language: cuda
-	:start-at: stream.memcpy(result
+	:start-at: stream.copy(result
 	:end-at: stream.sync();
 	:dedent: 1
 
@@ -133,21 +133,25 @@ Choose the right overload
 
 	* - Call
 	  - What sets the size
-	* - ``stream.memcpy(device.span(), input)``
+	* - ``stream.copy(device.span(), input)``
 	  - Host source element count.
-	* - ``stream.memcpy(result, device.cspan())``
+	* - ``stream.copy(result, device.cspan())``
 	  - Device source element count.
-	* - ``stream.memcpy(dst.span(), src.cspan())``
+	* - ``stream.copy(dst.span(), src.cspan())``
 	  - Device source count or per-axis extent.
-	* - ``stream.memcpy(dstPtr, srcPtr, count)``
-	  - Elements for typed pointers, bytes for ``void*`` pointers.
+	* - ``stream.copy(dstPtr, srcPtr, count)``
+	  - Explicit number of elements.
+	* - ``stream.memcpy(dstVoidPtr, srcVoidPtr, bytes)``
+	  - Explicit number of bytes.
 	* - ``stream.memset(ptr, byte, bytes)``
 	  - Explicit number of bytes.
 
 The span overloads for host transfers are one-dimensional. To copy rows
-from a padded host image use :ref:`pitched-copies`. A memory copy preserves
-the source representation. Write a kernel for numeric conversion, such as
-turning an integer channel into a normalized float.
+from a padded host image use :ref:`pitched-copies`. Keep the same element
+type for host transfers. Between device views, ``copy`` can also convert
+each value with ``static_cast``. For example, copying an integer channel
+with value 255 into a float channel produces ``255.0f``. Use a separate
+kernel if you want to normalize the channel.
 
 Try a shorter copy
 ------------------

@@ -73,7 +73,7 @@ int main()
 	float output[4];
 
 	stream.memcpy_2d(src.data(), input, 4 * sizeof(float), 4, 4)
-		.memcpy(uv.span(), clockwise)
+		.copy(uv.span(), clockwise)
 		.launch(remap, 1, 32)(texture, uv, surface)
 		.memcpy_2d(output, 2 * sizeof(float), dst.cdata(), 2, 2)
 		.sync();

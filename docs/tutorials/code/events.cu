@@ -56,7 +56,7 @@ int main()
 
 	consumer.wait_for(ready).record(start);
 	consumer.launch(square, ns::ceil_div(count, 256), 256)(values.span());
-	consumer.record(stop).memcpy(host.data(), values.data(), count);
+	consumer.record(stop).copy(host.data(), values.data(), count);
 	consumer.sync();
 
 	for (int i = 0; i < count; i++)
