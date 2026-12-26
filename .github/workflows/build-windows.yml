@@ -28,22 +28,27 @@ on:
 
 jobs:
   build-windows:
-    name: Windows (MSVC + CUDA 13.2)
+    name: Windows (MSVC + CUDA ${{ matrix.cuda }})
     runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        cuda: ["12.8", "13.2"]
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install CUDA Toolkit 13.2.0
+      - name: Install CUDA Toolkit ${{ matrix.cuda }}.0
         uses: Jimver/cuda-toolkit@v0.2.35
         with:
-          cuda: "13.2.0"
+          cuda: "${{ matrix.cuda }}.0"
           method: network
 
       - name: Configure CMake
         run: >
           cmake -B build
+          -T "cuda=${{ matrix.cuda }}"
           -DCMAKE_BUILD_TYPE=Release
           -DNUCLEUS_BUILD_EXAMPLES=ON
           -DNUCLEUS_BUILD_TESTS=ON
@@ -57,6 +62,7 @@ jobs:
       - name: Configure standalone tutorials
         run: >
           cmake -S docs/tutorials/code -B build/tutorials
+          -T "cuda=${{ matrix.cuda }}"
           "-DCMAKE_PREFIX_PATH=$PWD/build/install"
 
       - name: Build tutorials against installed Nucleus

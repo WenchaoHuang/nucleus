@@ -28,16 +28,33 @@ on:
 
 jobs:
   build-linux:
-    name: Linux (GCC + CUDA 13.2)
+    name: Linux (GCC ${{ matrix.gcc }} + CUDA ${{ matrix.cuda }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cuda: "12.0.1"
+            ubuntu: "22.04"
+            gcc: 12
+          - cuda: "13.2.0"
+            ubuntu: "24.04"
+            gcc: 13
     container:
-      image: nvidia/cuda:13.2.0-devel-ubuntu24.04
+      image: nvidia/cuda:${{ matrix.cuda }}-devel-ubuntu${{ matrix.ubuntu }}
 
     steps:
       - name: Install build tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends cmake g++-13 make
+          apt-get install -y --no-install-recommends g++-${{ matrix.gcc }} make
+          if [ "${{ matrix.ubuntu }}" = "22.04" ]; then
+            # Jammy's CMake 3.22 lacks the NVCC flag for CUDA C++20.
+            apt-get install -y --no-install-recommends python3-pip
+            python3 -m pip install --no-cache-dir cmake==3.28.4
+          else
+            apt-get install -y --no-install-recommends cmake
+          fi
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,8 +62,8 @@ jobs:
       - name: Configure CMake
         run: >
           cmake -B build
-          -DCMAKE_CXX_COMPILER=/usr/bin/g++-13
-          -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-13
+          -DCMAKE_CXX_COMPILER=/usr/bin/g++-${{ matrix.gcc }}
+          -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-${{ matrix.gcc }}
           -DCMAKE_BUILD_TYPE=Release
           -DNUCLEUS_BUILD_EXAMPLES=ON
           -DNUCLEUS_BUILD_TESTS=ON
@@ -60,8 +77,8 @@ jobs:
       - name: Configure standalone tutorials
         run: >
           cmake -S docs/tutorials/code -B build/tutorials
-          -DCMAKE_CXX_COMPILER=/usr/bin/g++-13
-          -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-13
+          -DCMAKE_CXX_COMPILER=/usr/bin/g++-${{ matrix.gcc }}
+          -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-${{ matrix.gcc }}
           -DCMAKE_BUILD_TYPE=Release
           "-DCMAKE_PREFIX_PATH=$PWD/build/install"
 
