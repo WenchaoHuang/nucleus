@@ -154,7 +154,7 @@ auto status = cub::DeviceReduce::Sum(scratch.data(), bytes, values.data(), total
 
 ## Build and explore
 
-- [Install Nucleus](https://wenchaohuang.github.io/nucleus/guide/installation.html) on Linux or Windows with CMake 3.18+ and link to `Nucleus::nucleus`.
+- [Install Nucleus](https://wenchaohuang.github.io/nucleus/guide/installation.html) on Linux or Windows with CMake 3.25.2+ and link to `Nucleus::nucleus`.
 - [Run your first kernel](https://wenchaohuang.github.io/nucleus/tutorials/first-kernel.html), [reuse scratch memory](https://wenchaohuang.github.io/nucleus/tutorials/scratch.html), or [download all eight tutorials](https://wenchaohuang.github.io/nucleus/nucleus-tutorials.zip).
 - [Gluon](https://github.com/WenchaoHuang/Gluon) uses Nucleus arrays, images, and streams for ray tracing with NVIDIA OptiX.
 

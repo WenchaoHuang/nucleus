@@ -18,7 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-cmake_minimum_required(VERSION 3.18)
+# CMake 3.25.2 added support for CUDA_STANDARD 20 with NVCC 12.0 and newer.
+cmake_minimum_required(VERSION 3.25.2)
 
 # Target name
 set(TARGET_NAME nucleus-tests)
@@ -62,7 +63,7 @@ target_compile_options(${TARGET_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--expt-
 
 # Add test
 add_test(NAME ${TARGET_NAME} COMMAND ${TARGET_NAME})
-if(WIN32 AND NOT NUCLEUS_CUDA_RUNTIME_STATIC AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+if(WIN32 AND NOT NUCLEUS_CUDA_RUNTIME_STATIC)
 	set_tests_properties(${TARGET_NAME} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${CUDAToolkit_BIN_DIR}")
 endif()
 

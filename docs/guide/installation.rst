@@ -9,9 +9,10 @@ larger source tree, skip to :ref:`embed-nucleus`.
 Check your tools
 ----------------
 
-Use a C++20 compiler compatible with your CUDA Toolkit. Nucleus requires CUDA
-Toolkit 12.0 or newer and CMake 3.18 or newer. The examples here use a recent
-CMake with ``ctest --test-dir``, Git and an NVIDIA GPU visible to the CUDA driver.
+Nucleus requires CMake 3.25.2 or newer, CUDA Toolkit 12.0 or newer and a
+compatible C++20 host compiler. CMake 3.25.2 added CUDA C++20 support for
+NVCC 12.0 and later. The examples use Git and an NVIDIA GPU visible to the
+CUDA driver.
 
 .. code-block:: text
 
@@ -141,7 +142,8 @@ Create a separate application directory. Copy
 
 .. code-block:: cmake
 
-	cmake_minimum_required(VERSION 3.18)
+	# CMake 3.25.2 added support for CUDA_STANDARD 20 with NVCC 12.0 and newer.
+	cmake_minimum_required(VERSION 3.25.2)
 	project(MyApp LANGUAGES CXX CUDA)
 
 	find_package(Nucleus CONFIG REQUIRED)
@@ -242,6 +244,4 @@ itself. The tutorial project has its own tests under ``build/tutorials``.
 	cmake --build build/library --config Release --parallel
 	ctest --test-dir build/library -C Release --output-on-failure
 
-For older CTest versions, enter ``build/library`` and run
-``ctest -C Release --output-on-failure`` there. See :doc:`debugging` for
-package lookup, runtime loading and launch errors.
+See :doc:`debugging` for package lookup, runtime loading and launch errors.

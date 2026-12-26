@@ -1,4 +1,5 @@
-cmake_minimum_required(VERSION 3.18)
+# CMake 3.25.2 added support for CUDA_STANDARD 20 with NVCC 12.0 and newer.
+cmake_minimum_required(VERSION 3.25.2)
 project(NucleusTutorials LANGUAGES CXX CUDA)
 
 if(NOT TARGET Nucleus::nucleus)

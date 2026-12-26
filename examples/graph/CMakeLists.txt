@@ -18,7 +18,8 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-cmake_minimum_required(VERSION 3.18)
+# CMake 3.25.2 added support for CUDA_STANDARD 20 with NVCC 12.0 and newer.
+cmake_minimum_required(VERSION 3.25.2)
 
 # Target name
 set(TARGET_NAME graph)
