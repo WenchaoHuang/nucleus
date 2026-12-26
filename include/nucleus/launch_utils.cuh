@@ -68,6 +68,36 @@ namespace NS_NAMESPACE
 	*****************************************************************************/
 
 	/**
+	 *	@brief		Returns the device address of a global or constant memory symbol on this GPU.
+	 *	@param[in]	symbol - Array symbol or address of a scalar symbol.
+	 *	@return		A non-owning device pointer for use in host code only.
+	 *	@note		Makes this device current on the calling thread.
+	 *	@note		Pass the pointer to host APIs such as `cudaMemcpyAsync` or `cudaPointerGetAttributes`.
+	 *				Use it with `Stream::copy` only for matching trivially copyable element types.
+	 *				`Stream::memcpy_to_symbol` and `Stream::memcpy_from_symbol` require the original symbol.
+	 *	@throw		ErrorCode - If the CUDA operation fails.
+	 *	@warning	Do not dereference the pointer on the host or use it in device code.
+	 *	@warning	Only available in *.cu files (implemented in launch_utils.cuh).
+	 */
+	template<typename Type> Type * Device::get_symbol_address(const Type * symbol) const
+	{
+		this->set_current();
+
+		void * address = nullptr;
+
+		// The C++ overload would take the address of the local pointer.
+		cudaError_t err = cudaGetSymbolAddress(&address, static_cast<const void*>(symbol));
+
+		if (err != cudaSuccess)
+		{
+			throw static_cast<ErrorCode>(err);
+		}
+
+		return static_cast<Type*>(address);
+	}
+
+
+	/**
 	 *	@brief		Returns occupancy for a device function.
 	 *	@param[in]	func - Kernel function for which occupancy is calculated
 	 *	@param[in]	block_size - Block size the kernel is intended to be launched with
@@ -77,6 +107,8 @@ namespace NS_NAMESPACE
 	inline int Device::occupancy_max_active_blocks_per_multiprocessor(const void * func, int block_size, size_t dynamics_mem_size)
 	{
 		int num_blocks = 0;
+
+		this->set_current();
 
 		cudaError_t err = cudaOccupancyMaxActiveBlocksPerMultiprocessor(&num_blocks, func, block_size, dynamics_mem_size);
 
@@ -167,6 +199,62 @@ namespace NS_NAMESPACE
 	/*****************************************************************************
 	********************************    Stream    ********************************
 	*****************************************************************************/
+
+	/**
+	 *	@brief		Copies data to the given symbol on the device.
+	 *	@param[in]	symbol - Device symbol address.
+	 *	@param[in]	offset - Offset from start of symbol in bytes.
+	 *	@param[in]	src - Source memory address.
+	 *	@param[in]	count - Element count to copy in bytes.
+	 *	@retval		Stream - Reference to this stream (enables method chaining).
+	 *	@throw		ErrorCode - If the CUDA operation fails.
+	 */
+	inline Stream & Stream::memcpy_to_symbol_impl(const void * symbol, size_t offset, const void * src, size_t count)
+	{
+		this->acquire_device_context();
+
+		cudaError_t err = cudaMemcpyToSymbolAsync(symbol, src, count, offset, cudaMemcpyDefault, stream_);
+
+		if (err != cudaSuccess)
+		{
+			throw static_cast<ErrorCode>(err);
+		}
+		else if (force_sync_)
+		{
+			this->sync();
+		}
+
+		return *this;
+	}
+
+
+	/**
+	 *	@brief		Copies data from the given symbol on the device
+	 *	@param[in]	src - Destination memory address.
+	 *	@param[in]	symbol - Device symbol address.
+	 *	@param[in]	offset - Offset from start of symbol in bytes.
+	 *	@param[in]	count - Element count to copy in bytes.
+	 *	@retval		Stream - Reference to this stream (enables method chaining).
+	 *	@throw		ErrorCode - If the CUDA operation fails.
+	 */
+	inline Stream & Stream::memcpy_from_symbol_impl(void * dst, const void * symbol, size_t offset, size_t count)
+	{
+		this->acquire_device_context();
+
+		cudaError_t err = cudaMemcpyFromSymbolAsync(dst, symbol, count, offset, cudaMemcpyDefault, stream_);
+
+		if (err != cudaSuccess)
+		{
+			throw static_cast<ErrorCode>(err);
+		}
+		else if (force_sync_)
+		{
+			this->sync();
+		}
+
+		return *this;
+	}
+
 
 	/**
 	 *	@brief		Launches a device function

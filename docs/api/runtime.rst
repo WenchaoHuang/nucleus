@@ -64,6 +64,24 @@ Device selection
 
 		Query free device memory in bytes at the time of the call.
 
+	.. cpp:function:: template<typename Type> Type *get_symbol_address(Type *symbol) const
+
+		Make this device current and return a non-owning pointer to its
+		instance of a ``__device__`` or ``__constant__`` symbol. Pass an
+		array by name or a scalar by address. The pointer retains its
+		element type and still refers to this GPU after a device switch.
+		Include :header:`launch_utils.cuh` in a CUDA translation unit.
+
+		Use the returned pointer only in host code, for example with
+		``cudaMemcpyAsync`` or ``cudaPointerGetAttributes``. Do not dereference
+		it on the host or use it in device code.
+
+		You can pass the pointer to ``Stream::copy`` even on another GPU's
+		default stream. Both buffers must have the same trivially copyable
+		element type because element-wise conversion runs a kernel.
+		Pass the original symbol to ``Stream::memcpy_to_symbol`` and
+		``Stream::memcpy_from_symbol``.
+
 	.. cpp:function:: Stream &default_stream()
 
 		Borrow this device's wrapper around the default CUDA stream.

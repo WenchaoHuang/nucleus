@@ -97,6 +97,11 @@ as ``ns::Array<int> values(4)`` would use that process-wide allocator,
 initially associated with device 0. Pass the chosen device's allocator
 explicitly in code that can run on more than one GPU.
 
+For :doc:`CUDA symbol copies </api/streams>` on an explicit stream,
+the current device selects which GPU's symbol to read or write. For
+example, select GPU 1 after creating a stream on GPU 0 to update GPU 1's
+constant memory through that stream.
+
 Organize a multi-GPU workload
 -----------------------------
 

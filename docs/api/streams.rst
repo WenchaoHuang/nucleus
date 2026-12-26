@@ -192,9 +192,14 @@ first half to ``1.0f`` and the second half to zero.
 Copy a CUDA symbol
 ------------------
 
-Declare the symbol in a CUDA translation unit. In this example the first
-two values go into slots 2 and 3. For typed symbols both offset and count
-are elements. The overload without an offset starts at zero.
+Include :header:`launch_utils.cuh` in the CUDA translation unit that calls
+``memcpy_to_symbol`` or ``memcpy_from_symbol``. Pass the array symbol by name
+or a scalar symbol by address. For a pointer returned by
+``Device::get_symbol_address``, use ``Stream::copy`` with matching trivially
+copyable element types.
+
+For typed symbols, offset and count are in elements. The overload without
+an offset starts at zero. This example writes and reads slots 2 and 3.
 
 .. code-block:: cuda
 

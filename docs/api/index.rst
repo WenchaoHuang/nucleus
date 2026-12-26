@@ -60,9 +60,10 @@ Header index
 
 **Execution**
 	:header:`stream.h` and :header:`graph.h` declare submission APIs.
-	Include :header:`launch_utils.cuh` in a CUDA translation unit to
-	define launch and typed fill operations. :header:`event.h` and
-	:header:`scoped_timer.h` cover synchronization and timing.
+	Include :header:`launch_utils.cuh` in a CUDA translation unit for
+	kernel launches, typed fills and CUDA symbol operations.
+	:header:`event.h` and :header:`scoped_timer.h` cover synchronization
+	and timing.
 
 **Allocation**
 	:header:`allocator.h` defines allocator interfaces and pinned host

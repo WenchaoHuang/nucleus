@@ -83,12 +83,70 @@ static_assert(!can_copy_views<dev::Span2D<int>, dev::Span3D<int>>);
 
 
 __constant__ int cache[100];
+__device__ int symbol_value;
 
 __global__ void test_kernel()
 {
 	CUDA_for(i, 1);
 
 	printf("device: Happy Nucleus!\n");
+}
+
+
+//!	@brief		Copies a symbol with offsets in elements and bytes.
+static void test_stream_symbol_copy()
+{
+	auto device = ns::Runtime::device(0);
+	auto & stream = device->default_stream();
+	const int input[] = { 17, 23 };
+	int output[2] = {};
+
+	stream.memcpy_to_symbol(cache, 2, input, 1);
+	stream.memcpy_to_symbol<void>(cache, 3 * sizeof(int), input + 1, sizeof(int));
+	stream.memcpy_from_symbol<void>(output, cache, 2 * sizeof(int), sizeof(int));
+	stream.memcpy_from_symbol(output + 1, cache, 3, 1).sync();
+	assert(output[0] == 17 && output[1] == 23);
+
+	// Copy through the symbol between two distinct ranges of device memory.
+	ns::Array<int> data(device->default_allocator(), 4);
+	const int values[] = { 31, 47, -1, -1 };
+
+	stream.copy(data.data(), values, 4);
+	stream.memcpy_to_symbol(cache, 2, data.data(), 2);
+	stream.memcpy_from_symbol(data.data() + 2, cache, 2, 2);
+	stream.copy(output, data.data() + 2, 2).sync();
+	assert(output[0] == 31 && output[1] == 47);
+}
+
+
+//!	@brief		Resolves symbols on the selected device independently of the stream used for the copy.
+static void test_stream_symbol_address()
+{
+	auto device = ns::Runtime::device(0);
+	auto & stream = device->default_stream();
+	const int input[] = { 4, 9 };
+	int output[2] = {};
+
+	auto value = device->get_symbol_address(&symbol_value);
+	stream.memcpy_to_symbol(&symbol_value, input, 1);
+	stream.copy(output, value, 1).sync();
+	assert(output[0] == input[0]);
+
+	auto local = device->get_symbol_address(cache);
+	stream.copy(local + 2, input, 2);
+	stream.memcpy_from_symbol(output, cache, 2, 2).sync();
+	assert(output[0] == 4 && output[1] == 9);
+
+	if (ns::Runtime::devices().size() > 1)
+	{
+		auto other = ns::Runtime::device(1);
+		auto remote = other->get_symbol_address(cache);
+		stream.copy(remote + 2, input + 1, 1).sync();
+
+		other->default_stream().memcpy_from_symbol(output, cache, 2, 1).sync();
+		stream.memcpy_from_symbol(output + 1, cache, 2, 1).sync();
+		assert(output[0] == 9 && output[1] == 4);
+	}
 }
 
 
@@ -318,6 +376,8 @@ void test_stream()
 {
 	test_stream_span();
 	test_stream_image();
+	test_stream_symbol_copy();
+	test_stream_symbol_address();
 	test_stream_host_span();
 	test_stream_conversion();
 	test_stream_strides();

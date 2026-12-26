@@ -228,44 +228,6 @@ Stream & Stream::memcpy_image(ImagePtr<void> dst_img, ImagePtr<const void> src_i
 }
 
 
-Stream & Stream::memcpy_to_symbol_impl(void * symbol, size_t offset, const void * src, size_t count)
-{
-	this->acquire_device_context();
-
-	cudaError_t err = cudaMemcpyToSymbolAsync(symbol, src, count, offset, cudaMemcpyHostToDevice, stream_);
-
-	if (err != cudaSuccess)
-	{
-		throw static_cast<ErrorCode>(err);
-	}
-	else if (force_sync_)
-	{
-		this->sync();
-	}
-
-	return *this;
-}
-
-
-Stream & Stream::memcpy_from_symbol_impl(void * dst, const void * symbol, size_t offset, size_t count)
-{
-	this->acquire_device_context();
-
-	cudaError_t err = cudaMemcpyFromSymbolAsync(dst, symbol, count, offset, cudaMemcpyDeviceToHost, stream_);
-
-	if (err != cudaSuccess)
-	{
-		throw static_cast<ErrorCode>(err);
-	}
-	else if (force_sync_)
-	{
-		this->sync();
-	}
-
-	return *this;
-}
-
-
 Stream & Stream::memset(void * address, int value, size_t bytes)
 {
 	this->acquire_device_context();

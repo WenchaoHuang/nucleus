@@ -377,12 +377,13 @@ namespace NS_NAMESPACE
 
 		/**
 		 *	@brief		Copies data to the given symbol on the device.
-		 *	@param[in]	symbol - Device symbol address.
+		 *	@param[in]	symbol - Original array symbol or address of a scalar symbol.
 		 *	@param[in]	offset - Offset from start of symbol (in bytes when Type = void).
 		 *	@param[in]	src - Source memory address.
 		 *	@param[in]	count - Element count to copy (in bytes when Type = void).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 *	@warning	Only available in *.cu files (implemented in launch_utils.cuh).
 		 */
 		template<typename Type> Stream & memcpy_to_symbol(Type * symbol, size_t offset, const Type * src, size_t count)
 		{
@@ -401,13 +402,14 @@ namespace NS_NAMESPACE
 
 
 		/**
-		 *	@brief		Copies data from the given symbol on the device
-		 *	@param[in]	src - Destination memory address.
-		 *	@param[in]	symbol - Device symbol address.
+		 *	@brief		Copies data from the given symbol on the device.
+		 *	@param[in]	dst - Destination memory address.
+		 *	@param[in]	symbol - Original array symbol or address of a scalar symbol.
 		 *	@param[in]	offset - Offset from start of symbol (in bytes when Type = void).
 		 *	@param[in]	count - Element count to copy (in bytes when Type = void).
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 *	@warning	Only available in *.cu files (implemented in launch_utils.cuh).
 		 */
 		template<typename Type> Stream & memcpy_from_symbol(Type * dst, const Type * symbol, size_t offset, size_t count)
 		{
@@ -666,7 +668,7 @@ namespace NS_NAMESPACE
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		NS_API Stream & memcpy_from_symbol_impl(void * dst, const void * symbol, size_t offset, size_t count);
+		Stream & memcpy_from_symbol_impl(void * dst, const void * symbol, size_t offset, size_t count);
 
 
 		/**
@@ -678,7 +680,7 @@ namespace NS_NAMESPACE
 		 *	@retval		Stream - Reference to this stream (enables method chaining).
 		 *	@throw		ErrorCode - If the CUDA operation fails.
 		 */
-		NS_API Stream & memcpy_to_symbol_impl(void * symbol, size_t offset, const void * src, size_t count);
+		Stream & memcpy_to_symbol_impl(const void * symbol, size_t offset, const void * src, size_t count);
 
 
 		/**

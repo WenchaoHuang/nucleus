@@ -104,6 +104,21 @@ namespace NS_NAMESPACE
 
 
 		/**
+		 *	@brief		Returns the device address of a global or constant memory symbol on this GPU.
+		 *	@param[in]	symbol - Array symbol or address of a scalar symbol.
+		 *	@return		A non-owning device pointer for use in host code only.
+		 *	@note		Makes this device current on the calling thread.
+		 *	@note		Pass the pointer to host APIs such as `cudaMemcpyAsync` or `cudaPointerGetAttributes`.
+		 *				Use it with `Stream::copy` only for matching trivially copyable element types.
+		 *				`Stream::memcpy_to_symbol` and `Stream::memcpy_from_symbol` require the original symbol.
+		 *	@throw		ErrorCode - If the CUDA operation fails.
+		 *	@warning	Do not dereference the pointer on the host or use it in device code.
+		 *	@warning	Only available in *.cu files (implemented in launch_utils.cuh).
+		 */
+		template<typename Type> Type * get_symbol_address(const Type * symbol) const;
+
+
+		/**
 		 *	@brief		Returns occupancy for a device function.
 		 *	@param[in]	func - Kernel function for which occupancy is calculated
 		 *	@param[in]	block_size - Block size the kernel is intended to be launched with
