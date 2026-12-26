@@ -134,7 +134,7 @@ running again.
 Try changing the shape
 ----------------------
 
-Change ``allocate2D<float>(4, 2)`` to ``allocate2D<float>(2, 4)``.
+Change ``allocate_2d<float>(4, 2)`` to ``allocate_2d<float>(2, 4)``.
 Predict the used bytes and the new row pitch.
 
 .. dropdown:: Check your calculation

@@ -97,10 +97,10 @@ static void test_scratch_alignment()
 	auto values = arena.allocate<float>(5, 256);
 	assert(reinterpret_cast<std::uintptr_t>(values.data()) == base + 256);
 	assert(arena.used() == padding + values_end);
-	auto matrix = arena.allocate2D<int>(3, 2, 512);
+	auto matrix = arena.allocate_2d<int>(3, 2, 512);
 	assert(reinterpret_cast<std::uintptr_t>(matrix.data()) == base + 512);
 	assert(matrix.size() == 6 && arena.used() == padding + matrix_end);
-	auto volume = arena.allocate3D<float>(3, 2, 2, 128);
+	auto volume = arena.allocate_3d<float>(3, 2, 2, 128);
 	assert(reinterpret_cast<std::uintptr_t>(volume.data()) % 128 == 0);
 	assert(volume.size() == 12 && arena.used() == padding + volume_end);
 	assert(arena.remaining() == 511 - padding);
@@ -151,8 +151,8 @@ void test_scratch_arena()
 	assert(arena.remaining() == required_capacity);
 
 	auto marker = arena.allocate<int>(1);
-	auto matrix = arena.allocate2D<double>(3, 4);
-	auto volume = arena.allocate3D<ns::byte>(2, 3, 4);
+	auto matrix = arena.allocate_2d<double>(3, 4);
+	auto volume = arena.allocate_3d<ns::byte>(2, 3, 4);
 
 	const auto cached_address = reinterpret_cast<std::uintptr_t>(marker.data());
 

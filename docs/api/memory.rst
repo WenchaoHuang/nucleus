@@ -118,11 +118,11 @@ ScratchArena
 		``alignment``. Use a mutable, non-volatile element type. Reserve
 		enough bytes including padding before allocating.
 
-	.. cpp:function:: template<typename T> dev::Span2D<T> allocate2D(uint32_t width, uint32_t height, size_t alignment = alignof(T))
+	.. cpp:function:: template<typename T> dev::Span2D<T> allocate_2d(uint32_t width, uint32_t height, size_t alignment = alignof(T))
 
 		Align the first element of a packed rectangle. Rows have no padding.
 
-	.. cpp:function:: template<typename T> dev::Span3D<T> allocate3D(uint32_t width, uint32_t height, uint32_t depth, size_t alignment = alignof(T))
+	.. cpp:function:: template<typename T> dev::Span3D<T> allocate_3d(uint32_t width, uint32_t height, uint32_t depth, size_t alignment = alignof(T))
 
 		Align the first element of a packed volume. Rows and slices have no padding.
 

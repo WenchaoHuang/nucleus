@@ -53,7 +53,7 @@ int main()
 	{
 		arena.reuse();
 		auto keys = arena.allocate<int>(count);
-		auto scores = arena.allocate2D<float>(4, 2);
+		auto scores = arena.allocate_2d<float>(4, 2);
 		stream->fill(keys, pass).fill(scores, 0.5f * pass);
 		stream->copy(ids, keys);
 		stream->copy(weights.data(), scores.data(), count);

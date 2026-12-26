@@ -110,7 +110,7 @@ namespace NS_NAMESPACE
 		 *	@param[in]	alignment - Power-of-two alignment of the first element in bytes. Rows remain packed.
 		 *	@return		Non-owning 2D device span over the temporary array.
 		 */
-		template<typename Type> dev::Span2D<Type> allocate2D(uint32_t width, uint32_t height, size_t alignment = alignof(Type))
+		template<typename Type> dev::Span2D<Type> allocate_2d(uint32_t width, uint32_t height, size_t alignment = alignof(Type))
 		{
 			auto values = this->allocate<Type>(size_t(width) * height, alignment);
 
@@ -126,7 +126,7 @@ namespace NS_NAMESPACE
 		 *	@param[in]	alignment - Power-of-two alignment of the first element in bytes. Slices remain packed.
 		 *	@return		Non-owning 3D device span over the temporary array.
 		 */
-		template<typename Type> dev::Span3D<Type> allocate3D(uint32_t width, uint32_t height, uint32_t depth, size_t alignment = alignof(Type))
+		template<typename Type> dev::Span3D<Type> allocate_3d(uint32_t width, uint32_t height, uint32_t depth, size_t alignment = alignof(Type))
 		{
 			auto values = this->allocate<Type>(size_t(width) * height * depth, alignment);
 
