@@ -160,8 +160,10 @@ namespace NS_NAMESPACE
 	using DevAllocPtr		= std::shared_ptr<DeviceAllocator>;
 
 	//!	Trait to check if two types are binary compatible in terms of size and alignment.
-	template<typename Type1, typename Type2> struct BinaryCompatible
+	template<typename Type1, typename Type2> struct is_binary_compatible
 	{
 		static constexpr bool value = (sizeof(Type1) == sizeof(Type2)) && (alignof(Type1) == alignof(Type2));
 	};
+
+	template<typename Type1, typename Type2> inline constexpr bool is_binary_compatible_v = is_binary_compatible<Type1, Type2>::value;
 }

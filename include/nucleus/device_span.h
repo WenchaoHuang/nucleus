@@ -32,10 +32,7 @@ namespace NS_NAMESPACE
 	//!	@brief		Returns a span viewing the same data as writable `byte`.
 	template<typename Type, size_t Extent> NS_CUDA_CALLABLE constexpr auto as_writable_bytes(dev::Span<Type, Extent> & span)
 		noexcept requires (!std::is_volatile_v<Type>) { return span._as_writable_bytes(); }
-}
 
-namespace NS_NAMESPACE::dev
-{
 	namespace detail
 	{
 		//!	@brief		Checks whether a row or a flattened shape can have the requested extent.
@@ -75,7 +72,10 @@ namespace NS_NAMESPACE::dev
 			size_t	size_{ 0 };
 		};
 	}
+}
 
+namespace NS_NAMESPACE::dev
+{
 	/*****************************************************************************
 	***********************    Span<const Type, Extent>    ***********************
 	*****************************************************************************/
@@ -450,7 +450,7 @@ namespace NS_NAMESPACE
 	template<typename DstType, typename SrcType, size_t Extent> NS_CUDA_CALLABLE
 	dev::Span<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>, Extent> span_cast(dev::Span<SrcType, Extent> span) noexcept
 	{
-		static_assert(BinaryCompatible<DstType, SrcType>::value, "span_cast requires binary-compatible element types");
+		static_assert(is_binary_compatible_v<DstType, SrcType>, "span_cast requires binary-compatible element types");
 
 		using Type = std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>;
 

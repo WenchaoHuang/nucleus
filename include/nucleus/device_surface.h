@@ -96,7 +96,7 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ Type read(int x, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			CudaTexelType_t<Type> value;
+			detail::cuda_texel_type_t<Type> value;
 
 			surf1Dread<decltype(value)>(&value, Surface::surface_, sizeof(Type) * x, boundary_mode);
 
@@ -136,7 +136,9 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ void write(Type value, int x, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			surf1Dwrite<CudaTexelType_t<Type>>(reinterpret_cast<CudaTexelType_t<Type>&>(value), Surface::surface_, sizeof(Type) * x, boundary_mode);
+			using Texel = detail::cuda_texel_type_t<Type>;
+
+			surf1Dwrite<Texel>(reinterpret_cast<Texel&>(value), Surface::surface_, sizeof(Type) * x, boundary_mode);
 		}
 	#endif
 	};
@@ -174,7 +176,7 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ Type read(int x, int y, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			CudaTexelType_t<Type> value;
+			detail::cuda_texel_type_t<Type> value;
 
 			surf2Dread<decltype(value)>(&value, Surface::surface_, sizeof(Type) * x, y, boundary_mode);
 
@@ -215,7 +217,9 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ void write(Type value, int x, int y, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			surf2Dwrite<CudaTexelType_t<Type>>(reinterpret_cast<CudaTexelType_t<Type>&>(value), Surface::surface_, sizeof(Type) * x, y, boundary_mode);
+			using Texel = detail::cuda_texel_type_t<Type>;
+
+			surf2Dwrite<Texel>(reinterpret_cast<Texel&>(value), Surface::surface_, sizeof(Type) * x, y, boundary_mode);
 		}
 	#endif
 	};
@@ -256,7 +260,7 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ Type read(int x, int y, int z, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			CudaTexelType_t<Type> value;
+			detail::cuda_texel_type_t<Type> value;
 
 			surf3Dread<decltype(value)>(&value, Surface::surface_, sizeof(Type) * x, y, z, boundary_mode);
 
@@ -298,7 +302,9 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ void write(Type value, int x, int y, int z, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			surf3Dwrite<CudaTexelType_t<Type>>(reinterpret_cast<CudaTexelType_t<Type>&>(value), Surface::surface_, sizeof(Type) * x, y, z, boundary_mode);
+			using Texel = detail::cuda_texel_type_t<Type>;
+
+			surf3Dwrite<Texel>(reinterpret_cast<Texel&>(value), Surface::surface_, sizeof(Type) * x, y, z, boundary_mode);
 		}
 	#endif
 	};
@@ -336,7 +342,7 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ Type read(int x, int layer, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			CudaTexelType_t<Type> value;
+			detail::cuda_texel_type_t<Type> value;
 
 			surf1DLayeredread<decltype(value)>(&value, Surface::surface_, sizeof(Type) * x, layer, boundary_mode);
 
@@ -377,7 +383,9 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ void write(Type value, int x, int layer, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			surf1DLayeredwrite<CudaTexelType_t<Type>>(reinterpret_cast<CudaTexelType_t<Type>&>(value), Surface::surface_, sizeof(Type) * x, layer, boundary_mode);
+			using Texel = detail::cuda_texel_type_t<Type>;
+
+			surf1DLayeredwrite<Texel>(reinterpret_cast<Texel&>(value), Surface::surface_, sizeof(Type) * x, layer, boundary_mode);
 		}
 	#endif
 	};
@@ -418,7 +426,7 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ Type read(int x, int y, int layer, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			CudaTexelType_t<Type> value;
+			detail::cuda_texel_type_t<Type> value;
 
 			surf2DLayeredread<decltype(value)>(&value, Surface::surface_, sizeof(Type) * x, y, layer, boundary_mode);
 
@@ -460,7 +468,9 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ void write(Type value, int x, int y, int layer, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			surf2DLayeredwrite<CudaTexelType_t<Type>>(reinterpret_cast<CudaTexelType_t<Type>&>(value), Surface::surface_, sizeof(Type) * x, y, layer, boundary_mode);
+			using Texel = detail::cuda_texel_type_t<Type>;
+
+			surf2DLayeredwrite<Texel>(reinterpret_cast<Texel&>(value), Surface::surface_, sizeof(Type) * x, y, layer, boundary_mode);
 		}
 	#endif
 	};
@@ -495,7 +505,7 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ Type read(int x, int y, int face, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			CudaTexelType_t<Type> value;
+			detail::cuda_texel_type_t<Type> value;
 
 			surfCubemapread<decltype(value)>(&value, Surface::surface_, sizeof(Type) * x, y, face, boundary_mode);
 
@@ -535,7 +545,9 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ void write(Type value, int x, int y, int face, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			surfCubemapwrite<CudaTexelType_t<Type>>(reinterpret_cast<CudaTexelType_t<Type>&>(value), Surface::surface_, sizeof(Type) * x, y, face, boundary_mode);
+			using Texel = detail::cuda_texel_type_t<Type>;
+
+			surfCubemapwrite<Texel>(reinterpret_cast<Texel&>(value), Surface::surface_, sizeof(Type) * x, y, face, boundary_mode);
 		}
 	#endif
 	};
@@ -573,7 +585,7 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ Type read(int x, int y, int face, int layer, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			CudaTexelType_t<Type> value;
+			detail::cuda_texel_type_t<Type> value;
 
 			surfCubemapLayeredread<decltype(value)>(&value, Surface::surface_, sizeof(Type) * x, y, 6 * layer + face, boundary_mode);
 
@@ -614,7 +626,9 @@ namespace NS_NAMESPACE::dev
 	#else
 		__device__ void write(Type value, int x, int y, int face, int layer, cudaSurfaceBoundaryMode boundary_mode = cudaBoundaryModeTrap) const
 		{
-			surfCubemapLayeredwrite<CudaTexelType_t<Type>>(reinterpret_cast<CudaTexelType_t<Type>&>(value), Surface::surface_, sizeof(Type) * x, y, 6 * layer + face, boundary_mode);
+			using Texel = detail::cuda_texel_type_t<Type>;
+
+			surfCubemapLayeredwrite<Texel>(reinterpret_cast<Texel&>(value), Surface::surface_, sizeof(Type) * x, y, 6 * layer + face, boundary_mode);
 		}
 	#endif
 	};

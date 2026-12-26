@@ -16,3 +16,22 @@
    tests, follow the structure, naming, and fixture patterns of nearby tests.
 
 4. Do not add function input validation to code you write.
+
+## Naming Conventions
+
+- Use `PascalCase` for classes, structs, enums, public resource types and
+  template parameters.
+- Use `snake_case` for functions, variables and data members. Append a trailing
+  underscore to private data members.
+- Use `snake_case` for type traits, concepts and other metaprogramming utilities,
+  including traits implemented as structs, such as `format_of`.
+- Use the `_t` suffix for aliases that extract a type and the `_v` suffix for
+  variable templates that expose a trait's value, as in `scalar_type_t` and
+  `format_of_v`.
+- Use `UPPER_SNAKE_CASE` for macros.
+
+## Namespaces
+
+- Place public APIs, resource types and general-purpose utilities in `ns`.
+- Place public device-side types and interfaces in `ns::dev`.
+- Place internal helpers for both host and device code in `ns::detail`.

@@ -26,20 +26,20 @@
 #include <limits>
 #include <utility>
 
+namespace NS_NAMESPACE::detail
+{
+	//!	@brief		Stores a fixed number of extents or strides in dimension order.
+	template<typename IndexType, size_t Count> struct IndexStorage
+	{
+		IndexType	values_[Count]{};
+	};
+
+	//!	@brief		A fully static shape needs no per-object storage.
+	template<typename IndexType> struct IndexStorage<IndexType, 0> {};
+}
+
 namespace NS_NAMESPACE::dev
 {
-	namespace detail
-	{
-		//!	@brief		Stores a fixed number of extents or strides in dimension order.
-		template<typename IndexType, size_t Count> struct IndexStorage
-		{
-			IndexType	values_[Count]{};
-		};
-
-		//!	@brief		A fully static shape needs no per-object storage.
-		template<typename IndexType> struct IndexStorage<IndexType, 0> {};
-	}
-
 	/*****************************************************************************
 	********************    Extents<IndexType, Values...>    *********************
 	*****************************************************************************/
@@ -207,34 +207,34 @@ namespace NS_NAMESPACE::dev
 			}
 		}
 	};
+}
 
+namespace NS_NAMESPACE::detail
+{
+	//!	@brief		Expands a rank into one dynamic extent per dimension.
+	template<typename IndexType, size_t Rank, size_t... Values> struct dynamic_extents : dynamic_extents<IndexType, Rank - 1, dynamic_extent, Values...> {};
+
+	//!	@brief		Forms the fully dynamic shape, including the scalar case.
+	template<typename IndexType, size_t... Values> struct dynamic_extents<IndexType, 0, Values...> { using type = dev::Extents<IndexType, Values...>; };
+
+	template<typename Shape, typename Layout> class LayoutMapping;
+}
+
+namespace NS_NAMESPACE::dev
+{
 	/*****************************************************************************
 	**********************    DExtents<IndexType, Rank>    ***********************
 	*****************************************************************************/
-
-	namespace detail
-	{
-		//!	@brief		Expands a rank into one dynamic extent per dimension.
-		template<typename IndexType, size_t Rank, size_t... Values> struct DynamicExtents : DynamicExtents<IndexType, Rank - 1, dynamic_extent, Values...> {};
-
-		//!	@brief		Forms the fully dynamic shape, including the scalar case.
-		template<typename IndexType, size_t... Values> struct DynamicExtents<IndexType, 0, Values...> { using type = Extents<IndexType, Values...>; };
-	}
 
 	/**
 	 *	@brief		A shape with a runtime size for every dimension.
 	 *	@tparam		IndexType - Integral type used for extents, indices and offsets.
 	 *	@tparam		Rank - Number of dimensions.
 	 */
-	template<typename IndexType, size_t Rank> using DExtents = typename detail::DynamicExtents<IndexType, Rank>::type;
+	template<typename IndexType, size_t Rank> using DExtents = typename detail::dynamic_extents<IndexType, Rank>::type;
 
 	//!	@brief		Deduces one dynamic dimension for each supplied size.
 	template<typename... Sizes> Extents(Sizes...) -> Extents<size_t, (static_cast<void>(sizeof(Sizes)), dynamic_extent)...>;
-
-	namespace detail
-	{
-		template<typename Shape, typename Layout> class LayoutMapping;
-	}
 
 	/*****************************************************************************
 	***************************    Layout Policies    ****************************
@@ -272,7 +272,7 @@ namespace NS_NAMESPACE::dev
 	};
 }
 
-namespace NS_NAMESPACE::dev::detail
+namespace NS_NAMESPACE::detail
 {
 	//!	@brief		Extends a shape with one explicit element stride per dimension.
 	template<typename Shape> struct StridedShape : Shape
@@ -284,7 +284,7 @@ namespace NS_NAMESPACE::dev::detail
 	};
 
 	//!	@brief		Packed mappings store only their shape.
-	template<typename Shape, typename Layout> using LayoutStorage = std::conditional_t<std::is_same_v<Layout, LayoutStride>, StridedShape<Shape>, Shape>;
+	template<typename Shape, typename Layout> using layout_storage_t = std::conditional_t<std::is_same_v<Layout, dev::LayoutStride>, StridedShape<Shape>, Shape>;
 
 	/*****************************************************************************
 	*********************    LayoutMapping<Shape, Layout>    *********************
@@ -292,16 +292,16 @@ namespace NS_NAMESPACE::dev::detail
 
 	/**
 	 *	@brief		Converts multidimensional indices to linear element offsets.
-	 *	@tparam		Shape - An `Extents` specialization.
-	 *	@tparam		Layout - One of `LayoutRight`, `LayoutLeft` or `LayoutStride`.
+	 *	@tparam		Shape - A `dev::Extents` specialization.
+	 *	@tparam		Layout - One of `dev::LayoutRight`, `dev::LayoutLeft` or `dev::LayoutStride`.
 	 *	@note		Packed layouts derive their strides from the shape. Only
-	 *				`LayoutStride` stores the strides alongside the extents.
+	 *				`dev::LayoutStride` stores the strides alongside the extents.
 	 */
-	template<typename Shape, typename Layout> class LayoutMapping : private LayoutStorage<Shape, Layout>
+	template<typename Shape, typename Layout> class LayoutMapping : private layout_storage_t<Shape, Layout>
 	{
-		static constexpr bool has_explicit_strides = std::is_same_v<Layout, LayoutStride>;
+		static constexpr bool has_explicit_strides = std::is_same_v<Layout, dev::LayoutStride>;
 
-		using _Base = LayoutStorage<Shape, Layout>;
+		using _Base = layout_storage_t<Shape, Layout>;
 
 	public:	// Type definitions.
 
@@ -317,7 +317,7 @@ namespace NS_NAMESPACE::dev::detail
 		constexpr LayoutMapping() noexcept requires(!has_explicit_strides) = default;
 
 		//!	@brief		Initializes explicit strides to the row-major strides of the default shape.
-		NS_CUDA_CALLABLE constexpr LayoutMapping() noexcept requires(has_explicit_strides) : LayoutMapping(LayoutRight::mapping<Shape>()) {}
+		NS_CUDA_CALLABLE constexpr LayoutMapping() noexcept requires(has_explicit_strides) : LayoutMapping(dev::LayoutRight::mapping<Shape>()) {}
 
 		//!	@brief		Constructs a packed mapping from the given shape.
 		NS_CUDA_CALLABLE constexpr LayoutMapping(const Shape & extents) noexcept requires(!has_explicit_strides) : _Base(extents) {}
@@ -331,20 +331,20 @@ namespace NS_NAMESPACE::dev::detail
 			requires(has_explicit_strides && N == Shape::rank() && std::is_convertible_v<Stride, index_type>) : _Base(extents) { this->assign(strides); }
 
 		//!	@brief		Copies one stride per dimension from a device span.
-		template<typename Stride> NS_CUDA_CALLABLE constexpr LayoutMapping(const Shape & extents, Span<Stride, Shape::rank()> strides) noexcept
+		template<typename Stride> NS_CUDA_CALLABLE constexpr LayoutMapping(const Shape & extents, dev::Span<Stride, Shape::rank()> strides) noexcept
 			requires(has_explicit_strides && std::is_convertible_v<Stride, index_type>) : _Base(extents) { this->assign(strides.data()); }
 
 		/**
 		 *	@brief		Converts a mapping with compatible extents.
 		 *	@param[in]	rhs - Mapping whose element offsets are preserved.
-		 *	@note		An explicit conversion from `LayoutStride` to a packed layout
+		 *	@note		An explicit conversion from `dev::LayoutStride` to a packed layout
 		 *				requires the source strides to match the destination layout.
 		 */
 		template<typename OtherShape, typename OtherLayout> NS_CUDA_CALLABLE
-		explicit(!std::is_convertible_v<OtherShape, Shape> || (!has_explicit_strides && std::is_same_v<OtherLayout, LayoutStride> && Shape::rank() > 0))
+		explicit(!std::is_convertible_v<OtherShape, Shape> || (!has_explicit_strides && std::is_same_v<OtherLayout, dev::LayoutStride> && Shape::rank() > 0))
 		constexpr LayoutMapping(const LayoutMapping<OtherShape, OtherLayout> & rhs) noexcept
 			requires(std::is_constructible_v<Shape, OtherShape> && (has_explicit_strides || std::is_same_v<Layout, OtherLayout> ||
-				std::is_same_v<OtherLayout, LayoutStride> || Shape::rank() <= 1)) : _Base(rhs.extents())
+				std::is_same_v<OtherLayout, dev::LayoutStride> || Shape::rank() <= 1)) : _Base(rhs.extents())
 		{
 			if constexpr (has_explicit_strides && Shape::rank() > 0)
 			{
@@ -374,7 +374,7 @@ namespace NS_NAMESPACE::dev::detail
 			{
 				index_type result = 1;
 
-				if constexpr (std::is_same_v<Layout, LayoutRight>)
+				if constexpr (std::is_same_v<Layout, dev::LayoutRight>)
 				{
 					for (rank_type i = dim + 1; i < Shape::rank(); ++i)
 					{
@@ -395,7 +395,7 @@ namespace NS_NAMESPACE::dev::detail
 
 		//!	@brief		Returns a read-only span over the strides stored in this mapping.
 		//!	@note		The returned span is valid only while the mapping is alive.
-		NS_CUDA_CALLABLE constexpr Span<const index_type, Shape::rank()> strides() const noexcept requires(has_explicit_strides)
+		NS_CUDA_CALLABLE constexpr dev::Span<const index_type, Shape::rank()> strides() const noexcept requires(has_explicit_strides)
 		{
 			if constexpr (Shape::rank() != 0)
 				return this->strides_.values_;
@@ -426,7 +426,7 @@ namespace NS_NAMESPACE::dev::detail
 					}
 					else
 					{
-						const rank_type dim = std::is_same_v<Layout, LayoutRight> ? i : Shape::rank() - 1 - i;
+						const rank_type dim = std::is_same_v<Layout, dev::LayoutRight> ? i : Shape::rank() - 1 - i;
 
 						offset = offset * extents().extent(dim) + values[dim];
 					}
@@ -887,101 +887,104 @@ namespace NS_NAMESPACE::dev
 	//!	@brief		Deduces the element type from a custom accessor.
 	template<typename Mapping, typename Accessor> MDSpan(typename Accessor::data_handle_type, const Mapping &, const Accessor &)
 		-> MDSpan<typename Accessor::element_type, typename Mapping::extents_type, typename Mapping::layout_type, Accessor>;
+}
 
-	namespace detail
+namespace NS_NAMESPACE::detail
+{
+	/*****************************************************************************
+	*******************    PackedSpanBase<Type, Values...>    ********************
+	*****************************************************************************/
+
+	/**
+	 *	@brief		Stores each dynamic dimension of a 2D or 3D span in 32 bits.
+	 *	@tparam		Values - Extents in row-major index order.
+	 *	@note		The product of the dimensions can exceed the range of `uint32_t`.
+	 *				The mapping uses `size_t` for strides and offsets.
+	 */
+	template<size_t... Values> struct PackedExtents : dev::Extents<uint32_t, Values...>
 	{
-		/*************************************************************************
-		*****************    PackedSpanBase<Type, Values...>    ******************
-		*************************************************************************/
+		static_assert(((Values == dynamic_extent || Values <= UINT32_MAX) && ...), "Packed span dimensions must fit in uint32_t");
+
+		using _Base = dev::Extents<uint32_t, Values...>;
+		using index_type = size_t;
+		using size_type = size_t;
+
+		//!	@brief		Constructs the compact shape in dimension order.
+		using _Base::_Base;
+
+		//!	@brief		Widens an extent before it participates in offset calculations.
+		NS_CUDA_CALLABLE constexpr index_type extent(size_t dim) const noexcept { return _Base::extent(dim); }
+	};
+
+	/**
+	 *	@brief		Adapts a packed row-major view to the device span interface.
+	 *	@tparam		Type - Element type, including any const qualification.
+	 *	@tparam		Values - Extents in row-major index order.
+	 *	@note		The base view stores the handle and shape. Its last dimension
+	 *				is the width, irrespective of the number of dimensions.
+	 */
+	template<typename Type, size_t... Values> struct PackedSpanBase : dev::MDSpan<Type, PackedExtents<Values...>>
+	{
+		using _Span = dev::MDSpan<Type, PackedExtents<Values...>>;
+
+		static constexpr size_t Rank = sizeof...(Values);
+		static constexpr size_t static_width = _Span::static_extent(Rank - 1);
+		static constexpr size_t static_height = _Span::static_extent(Rank - 2);
+
+		//!	@brief		Constructs the underlying view in dimension order.
+		using _Span::_Span;
+
+		//!	@brief		Returns the address of the first element.
+		NS_CUDA_CALLABLE constexpr Type * data() const noexcept { return this->data_handle(); }
+
+		//!	@brief		Tests the pointer even when a shape was supplied for a null handle.
+		NS_CUDA_CALLABLE constexpr bool empty() const noexcept { return data() == nullptr; }
+
+		//!	@brief		Returns the number of elements in a row.
+		NS_CUDA_CALLABLE constexpr uint32_t width() const noexcept { return static_cast<uint32_t>(this->extent(Rank - 1)); }
+
+		//!	@brief		Returns the number of rows in a plane.
+		NS_CUDA_CALLABLE constexpr uint32_t height() const noexcept { return static_cast<uint32_t>(this->extent(Rank - 2)); }
+
+		//!	@brief		Returns the byte distance between consecutive rows.
+		NS_CUDA_CALLABLE constexpr size_t pitch() const noexcept { return sizeof(Type) * width(); }
+
+		//!	@brief		Returns the total storage size in bytes.
+		NS_CUDA_CALLABLE constexpr size_t size_bytes() const noexcept { return this->size() * sizeof(Type); }
+
+		//!	@brief		Returns the byte count used by packed array and image transfers.
+		NS_CUDA_CALLABLE constexpr size_t bytes() const noexcept { return size_bytes(); }
+
+	protected:
 
 		/**
-		 *	@brief		Stores each dynamic dimension of a 2D or 3D span in 32 bits.
-		 *	@tparam		Values - Extents in row-major index order.
-		 *	@note		The product of the dimensions can exceed the range of `uint32_t`.
-		 *				The mapping uses `size_t` for strides and offsets.
+		 *	@brief		Returns the first element of a row or plane.
+		 *	@param[in]	index - Index along the outermost dimension.
+		 *	@note		Each chained subscript advances by the leading stride of its view.
 		 */
-		template<size_t... Values> struct PackedExtents : Extents<uint32_t, Values...>
+		NS_CUDA_CALLABLE constexpr Type * subscript(size_t index) const noexcept
 		{
-			static_assert(((Values == dynamic_extent || Values <= UINT32_MAX) && ...), "Packed span dimensions must fit in uint32_t");
+			NS_ASSERT((data() != nullptr) && (index < this->extent(0)));
 
-			using _Base = Extents<uint32_t, Values...>;
-			using index_type = size_t;
-			using size_type = size_t;
-
-			//!	@brief		Constructs the compact shape in dimension order.
-			using _Base::_Base;
-
-			//!	@brief		Widens an extent before it participates in offset calculations.
-			NS_CUDA_CALLABLE constexpr index_type extent(size_t dim) const noexcept { return _Base::extent(dim); }
-		};
-
-		/**
-		 *	@brief		Adapts a packed row-major view to the device span interface.
-		 *	@tparam		Type - Element type, including any const qualification.
-		 *	@tparam		Values - Extents in row-major index order.
-		 *	@note		The base view stores the handle and shape. Its last dimension
-		 *				is the width, irrespective of the number of dimensions.
-		 */
-		template<typename Type, size_t... Values> struct PackedSpanBase : MDSpan<Type, PackedExtents<Values...>>
-		{
-			using _Span = MDSpan<Type, PackedExtents<Values...>>;
-
-			static constexpr size_t Rank = sizeof...(Values);
-			static constexpr size_t static_width = _Span::static_extent(Rank - 1);
-			static constexpr size_t static_height = _Span::static_extent(Rank - 2);
-
-			//!	@brief		Constructs the underlying view in dimension order.
-			using _Span::_Span;
-
-			//!	@brief		Returns the address of the first element.
-			NS_CUDA_CALLABLE constexpr Type * data() const noexcept { return this->data_handle(); }
-
-			//!	@brief		Tests the pointer even when a shape was supplied for a null handle.
-			NS_CUDA_CALLABLE constexpr bool empty() const noexcept { return data() == nullptr; }
-
-			//!	@brief		Returns the number of elements in a row.
-			NS_CUDA_CALLABLE constexpr uint32_t width() const noexcept { return static_cast<uint32_t>(this->extent(Rank - 1)); }
-
-			//!	@brief		Returns the number of rows in a plane.
-			NS_CUDA_CALLABLE constexpr uint32_t height() const noexcept { return static_cast<uint32_t>(this->extent(Rank - 2)); }
-
-			//!	@brief		Returns the byte distance between consecutive rows.
-			NS_CUDA_CALLABLE constexpr size_t pitch() const noexcept { return sizeof(Type) * width(); }
-
-			//!	@brief		Returns the total storage size in bytes.
-			NS_CUDA_CALLABLE constexpr size_t size_bytes() const noexcept { return this->size() * sizeof(Type); }
-
-			//!	@brief		Returns the byte count used by packed array and image transfers.
-			NS_CUDA_CALLABLE constexpr size_t bytes() const noexcept { return size_bytes(); }
-
-		protected:
-
-			/**
-			 *	@brief		Returns the first element of a row or plane.
-			 *	@param[in]	index - Index along the outermost dimension.
-			 *	@note		Each chained subscript advances by the leading stride of its view.
-			 */
-			NS_CUDA_CALLABLE constexpr Type * subscript(size_t index) const noexcept
+		#ifdef NS_CUDA_MEMORY_CHECK
+			if (data() == nullptr || index >= this->extent(0))
 			{
-				NS_ASSERT((data() != nullptr) && (index < this->extent(0)));
+				printf("Invalid %dD device span access: data = %p, extent = %llu, index = %llu.\n",
+					int(Rank), static_cast<const void*>(data()), static_cast<unsigned long long>(this->extent(0)), static_cast<unsigned long long>(index));
 
-			#ifdef NS_CUDA_MEMORY_CHECK
-				if (data() == nullptr || index >= this->extent(0))
-				{
-					printf("Invalid %dD device span access: data = %p, extent = %llu, index = %llu.\n",
-						int(Rank), static_cast<const void*>(data()), static_cast<unsigned long long>(this->extent(0)), static_cast<unsigned long long>(index));
-
-				#ifdef __CUDA_ARCH__
-					__trap();
-				#endif
-				}
+			#ifdef __CUDA_ARCH__
+				__trap();
 			#endif
-
-				return this->accessor().offset(data(), index * this->stride(0));
 			}
-		};
-	}
+		#endif
 
+			return this->accessor().offset(data(), index * this->stride(0));
+		}
+	};
+}
+
+namespace NS_NAMESPACE::dev
+{
 	/*****************************************************************************
 	*********************    Span2D<Type, Width, Height>    **********************
 	*****************************************************************************/
@@ -1145,7 +1148,7 @@ namespace NS_NAMESPACE
 	template<typename DstType, typename SrcType, size_t Width, size_t Height> NS_CUDA_CALLABLE
 	dev::Span2D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>, Width, Height> span_cast(dev::Span2D<SrcType, Width, Height> span) noexcept
 	{
-		static_assert(BinaryCompatible<DstType, SrcType>::value, "span_cast requires binary-compatible element types");
+		static_assert(is_binary_compatible_v<DstType, SrcType>, "span_cast requires binary-compatible element types");
 
 		using Type = std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>;
 
@@ -1160,7 +1163,7 @@ namespace NS_NAMESPACE
 	template<typename DstType, typename SrcType, size_t Width, size_t Height, size_t Depth> NS_CUDA_CALLABLE
 	dev::Span3D<std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>, Width, Height, Depth> span_cast(dev::Span3D<SrcType, Width, Height, Depth> span) noexcept
 	{
-		static_assert(BinaryCompatible<DstType, SrcType>::value, "span_cast requires binary-compatible element types");
+		static_assert(is_binary_compatible_v<DstType, SrcType>, "span_cast requires binary-compatible element types");
 
 		using Type = std::conditional_t<std::is_const_v<SrcType>, const DstType, DstType>;
 

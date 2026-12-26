@@ -104,7 +104,7 @@ namespace NS_NAMESPACE
 		 *	@param[in]	num_layers - Layers of the image, is clamped down to 1.
 		 *	@throw		cudaError_t - In case of failure.
 		 */
-		explicit ImageCube(std::shared_ptr<DeviceAllocator> allocator, size_t width) : ImageCube<void>(std::move(allocator), FormatOf<Type>::value, width) {}
+		explicit ImageCube(std::shared_ptr<DeviceAllocator> allocator, size_t width) : ImageCube<void>(std::move(allocator), format_of_v<Type>, width) {}
 
 	protected:
 
@@ -114,7 +114,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Return the texel format of the image at compile time.
-		static constexpr Format format() { return FormatOf<Type>::value; }
+		static constexpr Format format() { return format_of_v<Type>; }
 
 		//!	@brief		Returns a writable image pointer at the image origin.
 		ImagePtr<Type> data() noexcept { return ImagePtr<Type>{ image_ }; }
@@ -211,7 +211,7 @@ namespace NS_NAMESPACE
 		 *	@param[in]	num_layers - Layers of the image, is clamped down to 1.
 		 *	@throw		cudaError_t - In case of failure.
 		 */
-		explicit ImageCubeLayered(std::shared_ptr<DeviceAllocator> allocator, size_t width, size_t num_layers) : ImageCubeLayered<void>(std::move(allocator), FormatOf<Type>::value, width, num_layers) {}
+		explicit ImageCubeLayered(std::shared_ptr<DeviceAllocator> allocator, size_t width, size_t num_layers) : ImageCubeLayered<void>(std::move(allocator), format_of_v<Type>, width, num_layers) {}
 
 	protected:
 
@@ -221,7 +221,7 @@ namespace NS_NAMESPACE
 	public:
 
 		//!	@brief		Return the texel format of the image at compile time.
-		static constexpr Format format() { return FormatOf<Type>::value; }
+		static constexpr Format format() { return format_of_v<Type>; }
 
 		//!	@brief		Returns a writable image pointer at the image origin.
 		ImagePtr<Type> data() noexcept { return ImagePtr<Type>{ image_ }; }
@@ -311,7 +311,7 @@ namespace NS_NAMESPACE
 		 *	@param[in]	num_levels - Number of mipmap levels to allocated, is clamped to the range [1, 1 + floor(log2(width))].
 		 *	@throw		cudaError_t - In case of failure.
 		 */
-		explicit ImageCubeLod(std::shared_ptr<DeviceAllocator> allocator, size_t width, unsigned int num_levels) : ImageCubeLod<void>(std::move(allocator), FormatOf<Type>::value, width, num_levels) {}
+		explicit ImageCubeLod(std::shared_ptr<DeviceAllocator> allocator, size_t width, unsigned int num_levels) : ImageCubeLod<void>(std::move(allocator), format_of_v<Type>, width, num_levels) {}
 
 	public:
 
@@ -319,7 +319,7 @@ namespace NS_NAMESPACE
 		ImageCube<Type> level(size_t i) const { return ImageCube<Type>(ImageLod::level(i)); }
 
 		//!	@brief		Returns the texel format of the image at compile time.
-		static constexpr Format format() { return FormatOf<Type>::value; }
+		static constexpr Format format() { return format_of_v<Type>; }
 	};
 
 	/*****************************************************************************
@@ -407,7 +407,7 @@ namespace NS_NAMESPACE
 		 *	@param[in]	num_levels - Number of mipmap levels to allocated, is clamped to the range [1, 1 + floor(log2(width))].
 		 *	@throw		cudaError_t - In case of failure.
 		 */
-		explicit ImageCubeLayeredLod(std::shared_ptr<DeviceAllocator> allocator, size_t width, size_t num_layers, unsigned int num_levels) : ImageCubeLayeredLod<void>(std::move(allocator), FormatOf<Type>::value, width, num_layers, num_levels) {}
+		explicit ImageCubeLayeredLod(std::shared_ptr<DeviceAllocator> allocator, size_t width, size_t num_layers, unsigned int num_levels) : ImageCubeLayeredLod<void>(std::move(allocator), format_of_v<Type>, width, num_layers, num_levels) {}
 
 	public:
 
@@ -415,6 +415,6 @@ namespace NS_NAMESPACE
 		ImageCubeLayered<Type> level(size_t i) const { return ImageCubeLayered<Type>(ImageLod::level(i)); }
 
 		//!	@brief		Returns the texel format of the image at compile time.
-		static constexpr Format format() { return FormatOf<Type>::value; }
+		static constexpr Format format() { return format_of_v<Type>; }
 	};
 }

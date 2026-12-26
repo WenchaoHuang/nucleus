@@ -50,80 +50,85 @@ namespace NS_NAMESPACE
 	};
 
 	/*****************************************************************************
-	****************************    FormatOf<Type>    ****************************
+	***************************    format_of<Type>    ****************************
 	*****************************************************************************/
 
 	//!	@brief		Maps C++ types to corresponding `Format` enum values.
-	template<typename Type>		struct FormatOf;
+	template<typename Type>		struct format_of;
+	template<typename Type>		inline constexpr Format format_of_v = format_of<Type>::value;
 
-	template<>					struct FormatOf<int>	{ static constexpr Format value = Format::Int; };
-	template<int2_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Int2; };
-	template<int4_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Int4; };
+	template<>					struct format_of<int>		{ static constexpr Format value = Format::Int; };
+	template<int2_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Int2; };
+	template<int4_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Int4; };
 
-	template<>					struct FormatOf<uint>	{ static constexpr Format value = Format::Uint; };
-	template<uint2_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Uint2; };
-	template<uint4_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Uint4; };
+	template<>					struct format_of<uint>		{ static constexpr Format value = Format::Uint; };
+	template<uint2_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Uint2; };
+	template<uint4_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Uint4; };
 
-	template<>					struct FormatOf<char>	{ static constexpr Format value = Format::Char; };
-	template<char2_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Char2; };
-	template<char4_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Char4; };
+	template<>					struct format_of<char>		{ static constexpr Format value = Format::Char; };
+	template<char2_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Char2; };
+	template<char4_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Char4; };
 
-	template<>					struct FormatOf<uchar>	{ static constexpr Format value = Format::Uchar; };
-	template<uchar2_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Uchar2; };
-	template<uchar4_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Uchar4; };
+	template<>					struct format_of<uchar>		{ static constexpr Format value = Format::Uchar; };
+	template<uchar2_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Uchar2; };
+	template<uchar4_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Uchar4; };
 
-	template<>					struct FormatOf<short>	{ static constexpr Format value = Format::Short; };
-	template<short2_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Short2; };
-	template<short4_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Short4; };
+	template<>					struct format_of<short>		{ static constexpr Format value = Format::Short; };
+	template<short2_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Short2; };
+	template<short4_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Short4; };
 
-	template<>					struct FormatOf<ushort>	{ static constexpr Format value = Format::Ushort; };
-	template<ushort2_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Ushort2; };
-	template<ushort4_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Ushort4; };
+	template<>					struct format_of<ushort>	{ static constexpr Format value = Format::Ushort; };
+	template<ushort2_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Ushort2; };
+	template<ushort4_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Ushort4; };
 
-	template<>					struct FormatOf<float>	{ static constexpr Format value = Format::Float; };
-	template<float2_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Float2; };
-	template<float4_like Type>	struct FormatOf<Type>	{ static constexpr Format value = Format::Float4; };
+	template<>					struct format_of<float>		{ static constexpr Format value = Format::Float; };
+	template<float2_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Float2; };
+	template<float4_like Type>	struct format_of<Type>		{ static constexpr Format value = Format::Float4; };
 
 	/*****************************************************************************
-	**************************    FormatInfo<Format>    **************************
+	*************************    format_info<Format>    **************************
 	*****************************************************************************/
 
 	//!	@brief		Provides type information for a given `Format` enum value.
-	template<Format format> struct FormatInfo;
+	template<Format format> struct format_info;
 
-	template<> struct FormatInfo<Format::Int>		{ using type = int;			using component_type = int;		static constexpr int component_count = 1; };
-	template<> struct FormatInfo<Format::Int2>		{ using type = int2;		using component_type = int;		static constexpr int component_count = 2; };
-	template<> struct FormatInfo<Format::Int4>		{ using type = int4;		using component_type = int;		static constexpr int component_count = 4; };
+	template<> struct format_info<Format::Int>		{ using type = int;			using component_type = int;		static constexpr int component_count = 1; };
+	template<> struct format_info<Format::Int2>		{ using type = int2;		using component_type = int;		static constexpr int component_count = 2; };
+	template<> struct format_info<Format::Int4>		{ using type = int4;		using component_type = int;		static constexpr int component_count = 4; };
 
-	template<> struct FormatInfo<Format::Uint>		{ using type = uint;		using component_type = uint;	static constexpr int component_count = 1; };
-	template<> struct FormatInfo<Format::Uint2>		{ using type = uint2;		using component_type = uint;	static constexpr int component_count = 2; };
-	template<> struct FormatInfo<Format::Uint4>		{ using type = uint4;		using component_type = uint;	static constexpr int component_count = 4; };
+	template<> struct format_info<Format::Uint>		{ using type = uint;		using component_type = uint;	static constexpr int component_count = 1; };
+	template<> struct format_info<Format::Uint2>	{ using type = uint2;		using component_type = uint;	static constexpr int component_count = 2; };
+	template<> struct format_info<Format::Uint4>	{ using type = uint4;		using component_type = uint;	static constexpr int component_count = 4; };
 
-	template<> struct FormatInfo<Format::Char>		{ using type = char;		using component_type = char;	static constexpr int component_count = 1; };
-	template<> struct FormatInfo<Format::Char2>		{ using type = char2;		using component_type = char;	static constexpr int component_count = 2; };
-	template<> struct FormatInfo<Format::Char4>		{ using type = char4;		using component_type = char;	static constexpr int component_count = 4; };
+	template<> struct format_info<Format::Char>		{ using type = char;		using component_type = char;	static constexpr int component_count = 1; };
+	template<> struct format_info<Format::Char2>	{ using type = char2;		using component_type = char;	static constexpr int component_count = 2; };
+	template<> struct format_info<Format::Char4>	{ using type = char4;		using component_type = char;	static constexpr int component_count = 4; };
 
-	template<> struct FormatInfo<Format::Uchar>		{ using type = uchar;		using component_type = uchar;	static constexpr int component_count = 1; };
-	template<> struct FormatInfo<Format::Uchar2>	{ using type = uchar2;		using component_type = uchar;	static constexpr int component_count = 2; };
-	template<> struct FormatInfo<Format::Uchar4>	{ using type = uchar4;		using component_type = uchar;	static constexpr int component_count = 4; };
+	template<> struct format_info<Format::Uchar>	{ using type = uchar;		using component_type = uchar;	static constexpr int component_count = 1; };
+	template<> struct format_info<Format::Uchar2>	{ using type = uchar2;		using component_type = uchar;	static constexpr int component_count = 2; };
+	template<> struct format_info<Format::Uchar4>	{ using type = uchar4;		using component_type = uchar;	static constexpr int component_count = 4; };
 
-	template<> struct FormatInfo<Format::Short>		{ using type = short;		using component_type = short;	static constexpr int component_count = 1; };
-	template<> struct FormatInfo<Format::Short2>	{ using type = short2;		using component_type = short;	static constexpr int component_count = 2; };
-	template<> struct FormatInfo<Format::Short4>	{ using type = short4;		using component_type = short;	static constexpr int component_count = 4; };
+	template<> struct format_info<Format::Short>	{ using type = short;		using component_type = short;	static constexpr int component_count = 1; };
+	template<> struct format_info<Format::Short2>	{ using type = short2;		using component_type = short;	static constexpr int component_count = 2; };
+	template<> struct format_info<Format::Short4>	{ using type = short4;		using component_type = short;	static constexpr int component_count = 4; };
 
-	template<> struct FormatInfo<Format::Ushort>	{ using type = ushort;		using component_type = ushort;	static constexpr int component_count = 1; };
-	template<> struct FormatInfo<Format::Ushort2>	{ using type = ushort2;		using component_type = ushort;	static constexpr int component_count = 2; };
-	template<> struct FormatInfo<Format::Ushort4>	{ using type = ushort4;		using component_type = ushort;	static constexpr int component_count = 4; };
+	template<> struct format_info<Format::Ushort>	{ using type = ushort;		using component_type = ushort;	static constexpr int component_count = 1; };
+	template<> struct format_info<Format::Ushort2>	{ using type = ushort2;		using component_type = ushort;	static constexpr int component_count = 2; };
+	template<> struct format_info<Format::Ushort4>	{ using type = ushort4;		using component_type = ushort;	static constexpr int component_count = 4; };
 
-	template<> struct FormatInfo<Format::Float>		{ using type = float;		using component_type = float;	static constexpr int component_count = 1; };
-	template<> struct FormatInfo<Format::Float2>	{ using type = float2;		using component_type = float;	static constexpr int component_count = 2; };
-	template<> struct FormatInfo<Format::Float4>	{ using type = float4;		using component_type = float;	static constexpr int component_count = 4; };
+	template<> struct format_info<Format::Float>	{ using type = float;		using component_type = float;	static constexpr int component_count = 1; };
+	template<> struct format_info<Format::Float2>	{ using type = float2;		using component_type = float;	static constexpr int component_count = 2; };
+	template<> struct format_info<Format::Float4>	{ using type = float4;		using component_type = float;	static constexpr int component_count = 4; };
+}
 
+namespace NS_NAMESPACE::detail
+{
 	/*****************************************************************************
-	*************************    CudaTexelType<Type>    **************************
+	************************    cuda_texel_type<Type>    *************************
 	*****************************************************************************/
 
 	//!	@brief		Extracts the CUDA texel type corresponding to a C++ type.
-	template<typename Type> using CudaTexelType = CudaBuiltinType<typename FormatInfo<FormatOf<Type>::value>::type>;
-	template<typename Type> using CudaTexelType_t = typename CudaTexelType<Type>::type;
+	//!	@note		Use ::value here so an unsupported pixel type fails substitution in a requires-expression.
+	template<typename Type> using cuda_texel_type = cuda_builtin_type<typename format_info<format_of<Type>::value>::type>;
+	template<typename Type> using cuda_texel_type_t = typename cuda_texel_type<Type>::type;
 }

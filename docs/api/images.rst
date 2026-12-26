@@ -33,7 +33,7 @@ See :header:`image.h`, :header:`image_1d.h`, :header:`image_2d.h`,
 	* - ``ImageCubeLayered<T>``
 	  - ``width, num_layers``
 
-A typed image uses ``FormatOf<T>::value``. A ``void`` specialization
+A typed image uses ``format_of_v<T>``. A ``void`` specialization
 takes an explicit format before the dimensions. Both of these examples
 allocate one floating-point component per pixel.
 
@@ -185,8 +185,9 @@ level. For layered mipmapped textures pass the layer before the level.
 
 :header:`format.h` defines one-, two- and four-component formats for
 signed and unsigned bytes, 16-bit integers, 32-bit integers and floats.
-``FormatOf<T>`` maps a C++ pixel to a storage format. ``FormatInfo<F>``
-describes the corresponding type, component type and count.
-See :example:`customized_pixel_type` before specializing a custom format.
+``format_of_v<T>`` gives the storage format of a C++ pixel type.
+``format_info<F>`` describes the corresponding type, component type and count.
+For a custom pixel type, specialize ``ns::format_of<T>`` as shown in
+:example:`customized_pixel_type`.
 For a packed three-byte RGB output that needs no sampling, use a linear
 array as in :doc:`/tutorials/julia`.

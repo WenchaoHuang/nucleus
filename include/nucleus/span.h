@@ -77,10 +77,10 @@ namespace NS_NAMESPACE
 		};
 
 		//! Selects the exact `std::span` specialization for mutable element types.
-		template<typename Type, size_t Extent> struct SpanSelector { using type = std::span<Type, Extent>; };
+		template<typename Type, size_t Extent> struct span_selector { using type = std::span<Type, Extent>; };
 
 		//! Selects the C++26 initializer-list compatibility adapter for const element types.
-		template<typename Type, size_t Extent> struct SpanSelector<const Type, Extent> { using type = ConstSpan<Type, Extent>; };
+		template<typename Type, size_t Extent> struct span_selector<const Type, Extent> { using type = ConstSpan<Type, Extent>; };
 	}
 
 	/*****************************************************************************
@@ -103,5 +103,5 @@ namespace NS_NAMESPACE
 	 *	@note		For const `Type`, it selects `detail::ConstSpan`, which adds initializer-list
 	 *				construction while retaining the standard span interface through public inheritance.
 	 */
-	template<typename Type, size_t Extent = std::dynamic_extent> using Span = typename detail::SpanSelector<Type, Extent>::type;
+	template<typename Type, size_t Extent = std::dynamic_extent> using Span = typename detail::span_selector<Type, Extent>::type;
 }
