@@ -48,7 +48,7 @@ jobs:
           -DCMAKE_CXX_COMPILER=/usr/bin/g++-13
           -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-13
           -DCMAKE_BUILD_TYPE=Release
-          -DNUCLEUS_BUILD_EXAMPLES=OFF
+          -DNUCLEUS_BUILD_EXAMPLES=ON
           -DNUCLEUS_BUILD_TESTS=ON
 
       - name: Build

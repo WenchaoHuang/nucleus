@@ -45,7 +45,7 @@ jobs:
         run: >
           cmake -B build
           -DCMAKE_BUILD_TYPE=Release
-          -DNUCLEUS_BUILD_EXAMPLES=OFF
+          -DNUCLEUS_BUILD_EXAMPLES=ON
           -DNUCLEUS_BUILD_TESTS=ON
 
       - name: Build
