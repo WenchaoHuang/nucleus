@@ -25,7 +25,7 @@
 #include "array.h"
 #include "logger.h"
 #include "runtime.h"
-#include "device_mdspan.h"
+#include "dev_mdspan.h"
 
 namespace NS_NAMESPACE
 {

@@ -98,7 +98,7 @@ copy depth. See :doc:`streams` for a worked example of the units.
 Samplers and textures
 ---------------------
 
-:header:`sampler.h` · :header:`texture.h` · :header:`device_texture.h`
+:header:`sampler.h` · :header:`texture.h` · :header:`dev_texture.h`
 
 .. cpp:struct:: ns::Sampler
 
@@ -147,7 +147,7 @@ source type. It excludes 32-bit integer components.
 Surfaces
 --------
 
-:header:`surface.h` · :header:`device_surface.h`
+:header:`surface.h` · :header:`dev_surface.h`
 
 .. cpp:class:: template<typename T> ns::Surface2D
 

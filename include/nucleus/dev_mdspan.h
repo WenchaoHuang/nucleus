@@ -22,7 +22,7 @@
 #pragma once
 
 #include "fwd.h"
-#include "device_span.h"
+#include "dev_span.h"
 #include <limits>
 #include <utility>
 

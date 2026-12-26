@@ -1,9 +1,10 @@
 API reference
 =============
 
-The public headers live under ``include/nucleus/``. Include the specific
-headers your translation unit uses and link ``Nucleus::nucleus``. The host
-namespace is ``ns``. The shorthand ``dev`` refers to ``ns::dev``.
+The public headers live under ``include/nucleus/``. The host namespace is
+``ns``. Headers with the ``dev_`` prefix provide device views and accessors
+in ``ns::dev``, abbreviated as ``dev``. Include the headers your translation
+unit uses and link ``Nucleus::nucleus``.
 
 Use the :ref:`symbol index <genindex>` to look up documented C++ names.
 Each section below links to the corresponding public declarations on GitHub.
@@ -55,7 +56,7 @@ Header index
 **Linear storage**
 	:header:`array.h`, :header:`array_2d.h` and :header:`array_3d.h`
 	own typed allocations. :header:`span.h` defines the host view.
-	:header:`device_span.h` and :header:`device_mdspan.h` provide the
+	:header:`dev_span.h` and :header:`dev_mdspan.h` provide the
 	one-dimensional, packed multidimensional and general strided views.
 
 **Execution**
@@ -79,8 +80,8 @@ Header index
 
 **Sampling and writing**
 	:header:`texture.h`, :header:`sampler.h` and :header:`surface.h`
-	manage bindings on the host. :header:`device_texture.h` and
-	:header:`device_surface.h` expose device accessors.
+	manage bindings on the host. :header:`dev_texture.h` and
+	:header:`dev_surface.h` expose device accessors.
 
 **Utilities**
 	:header:`utility.h` provides ``ceil_div``, ``align_up``,
@@ -108,8 +109,8 @@ the view headers used by the kernel signature.
 
 .. code-block:: cuda
 
-	#include <nucleus/device_span.h>
-	#include <nucleus/device_mdspan.h>
+	#include <nucleus/dev_span.h>
+	#include <nucleus/dev_mdspan.h>
 	#include <nucleus/launch_utils.cuh>
 
 A host function can build a device view and query its extents. Access

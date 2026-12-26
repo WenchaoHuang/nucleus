@@ -27,7 +27,7 @@
 #include <nucleus/runtime.h>
 #include <nucleus/array_2d.h>
 #include <nucleus/array_3d.h>
-#include <nucleus/device_mdspan.h>
+#include <nucleus/dev_mdspan.h>
 #include <nucleus/launch_utils.cuh>
 
 /*********************************************************************************

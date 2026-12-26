@@ -25,7 +25,7 @@
 #include "image_2d.h"
 #include "image_3d.h"
 #include "image_cube.h"
-#include "device_surface.h"
+#include "dev_surface.h"
 #include <utility>
 
 namespace NS_NAMESPACE

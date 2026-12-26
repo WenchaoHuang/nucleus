@@ -22,7 +22,7 @@
 
 #include <nucleus/array_2d.h>
 #include <nucleus/device.h>
-#include <nucleus/device_mdspan.h>
+#include <nucleus/dev_mdspan.h>
 #include <nucleus/launch_utils.cuh>
 #include <nucleus/runtime.h>
 #include <nucleus/stream.h>

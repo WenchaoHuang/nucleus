@@ -21,8 +21,8 @@
  */
 
 #include <nucleus/device.h>
-#include <nucleus/device_surface.h>
-#include <nucleus/device_texture.h>
+#include <nucleus/dev_surface.h>
+#include <nucleus/dev_texture.h>
 #include <nucleus/image_2d.h>
 #include <nucleus/launch_utils.cuh>
 #include <nucleus/runtime.h>

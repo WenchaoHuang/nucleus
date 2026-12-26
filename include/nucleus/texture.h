@@ -24,7 +24,7 @@
 #include "fwd.h"
 #include "format.h"
 #include "sampler.h"
-#include "device_texture.h"
+#include "dev_texture.h"
 #include <utility>
 
 namespace NS_NAMESPACE

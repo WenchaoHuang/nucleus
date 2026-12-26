@@ -120,7 +120,7 @@ The [event](https://wenchaohuang.github.io/nucleus/tutorials/events.html) makes 
 | `ns::Array<float2>` | `dev::Span<const float2>` | Read one UV pair per output pixel |
 | `ns::Surface2D<float>` | `dev::Surf2D<float>` | Write at integer pixel coordinates |
 
-**Surface coordinates are in pixels.** For a `float4` image, the [surface wrapper](include/nucleus/device_surface.h) computes the byte offset from the pixel type.
+**Surface coordinates are in pixels.** For a `float4` image, the [surface wrapper](include/nucleus/dev_surface.h) computes the byte offset from the pixel type.
 
 ```cpp
 surf2Dwrite(value, handle, x * sizeof(float4), y);  // CUDA

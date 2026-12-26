@@ -23,8 +23,8 @@
 
 #include "array.h"
 #include "utility.h"
-#include "device_span.h"
-#include "device_mdspan.h"
+#include "dev_span.h"
+#include "dev_mdspan.h"
 
 namespace NS_NAMESPACE
 {

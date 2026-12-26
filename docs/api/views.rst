@@ -66,7 +66,7 @@ do not perform an implicit device-to-host transfer.
 Host and device spans
 ---------------------
 
-:header:`span.h` · :header:`device_span.h` · :doc:`/tutorials/copies`
+:header:`span.h` · :header:`dev_span.h` · :doc:`/tutorials/copies`
 
 .. cpp:type:: template<typename T, size_t Extent = std::dynamic_extent> ns::Span
 
@@ -101,7 +101,7 @@ For a numerical type change use a conversion kernel.
 Packed matrices and volumes
 ---------------------------
 
-:header:`array_2d.h` · :header:`array_3d.h` · :header:`device_mdspan.h`
+:header:`array_2d.h` · :header:`array_3d.h` · :header:`dev_mdspan.h`
 
 .. cpp:class:: template<typename T> ns::Array2D
 
@@ -203,7 +203,7 @@ access. See :doc:`/tutorials/strides` for a kernel and a pitched copy.
 MDSpan, extents and layouts
 ---------------------------
 
-:header:`device_mdspan.h` · :doc:`/tutorials/strides`
+:header:`dev_mdspan.h` · :doc:`/tutorials/strides`
 
 .. cpp:class:: template<typename Index, size_t... Values> ns::dev::Extents
 

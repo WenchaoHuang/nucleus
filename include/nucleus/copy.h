@@ -21,7 +21,7 @@
  */
 #pragma once
 
-#include "device_mdspan.h"
+#include "dev_mdspan.h"
 
 namespace NS_NAMESPACE::detail
 {

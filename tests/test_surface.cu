@@ -23,7 +23,7 @@
 #include <nucleus/device.h>
 #include <nucleus/runtime.h>
 #include <nucleus/surface.h>
-#include <nucleus/device_surface.h>
+#include <nucleus/dev_surface.h>
 #include <device_launch_parameters.h>
 #include <stdexcept>
 

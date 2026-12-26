@@ -29,10 +29,10 @@
 	using ColorRGB = uchar4;
 #endif
 
-#include <nucleus/device_span.h>
-#include <nucleus/device_mdspan.h>
-#include <nucleus/device_surface.h>
-#include <nucleus/device_texture.h>
+#include <nucleus/dev_span.h>
+#include <nucleus/dev_mdspan.h>
+#include <nucleus/dev_surface.h>
+#include <nucleus/dev_texture.h>
 #include <nucleus/launch_utils.cuh>
 
 
