@@ -56,7 +56,8 @@ Allocation and data movement
 :example:`scratch_arena`
 	The first pass processes 1,024 values and the second processes 512.
 	The program prints the arena capacity before and after the smaller
-	workload. Both are 8,192 bytes for its float and 32-bit index buffers.
+	workload. Both are 8,703 bytes, including 511 bytes reserved for
+	the 512-byte alignment of the index buffer.
 	See :doc:`/tutorials/scratch` for a smaller exercise.
 
 :example:`pinned_memory`

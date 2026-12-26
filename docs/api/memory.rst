@@ -107,19 +107,24 @@ ScratchArena
 		previous temporaries and rewinds the offset. Smaller requests
 		leave the current offset unchanged.
 
-	.. cpp:function:: template<typename T> dev::Span<T> allocate(size_t count)
+	.. cpp:function:: dev::Span<byte> allocate_bytes(size_t bytes, size_t alignment = 1)
 
-		Align the next address for ``T`` and return a temporary view.
-		Use a mutable, non-volatile element type. Reserve enough bytes
-		including padding before this call.
+		Allocate a byte span at the requested alignment. A zero-length
+		allocation consumes no space, including padding.
 
-	.. cpp:function:: template<typename T> dev::Span2D<T> allocate2D(uint32_t width, uint32_t height)
+	.. cpp:function:: template<typename T> dev::Span<T> allocate(size_t count, size_t alignment = alignof(T))
 
-		Allocate a packed rectangle in the current backing buffer.
+		Align the next address to the greater of ``alignof(T)`` and
+		``alignment``. Use a mutable, non-volatile element type. Reserve
+		enough bytes including padding before allocating.
 
-	.. cpp:function:: template<typename T> dev::Span3D<T> allocate3D(uint32_t width, uint32_t height, uint32_t depth)
+	.. cpp:function:: template<typename T> dev::Span2D<T> allocate2D(uint32_t width, uint32_t height, size_t alignment = alignof(T))
 
-		Allocate a packed volume. Dimensions are element counts.
+		Align the first element of a packed rectangle. Rows have no padding.
+
+	.. cpp:function:: template<typename T> dev::Span3D<T> allocate3D(uint32_t width, uint32_t height, uint32_t depth, size_t alignment = alignof(T))
+
+		Align the first element of a packed volume. Rows and slices have no padding.
 
 	.. cpp:function:: void reuse() noexcept
 
@@ -130,8 +135,11 @@ ScratchArena
 
 		Release the backing allocation and reset the offset.
 
-``capacity()``, ``used()`` and ``remaining()`` report bytes. ``empty()``
+Specify alignments in bytes as positive powers of two. ``capacity()``,
+``used()`` and ``remaining()`` report bytes. ``used()`` includes padding
+before the first allocation and between regions. ``empty()``
 reports whether the arena has a backing allocation. A reserved arena
 can have zero used bytes while still owning memory. Use
-``ns::aligned_end_offset<T>`` from :header:`utility.h` to account for
-alignment while planning the regions. See :doc:`/tutorials/scratch`.
+``ns::aligned_end_offset<T>(offset, count, alignment)`` from :header:`utility.h`
+to :ref:`plan the regions <plan-scratch>`. The alignment defaults to
+``alignof(T)``. See :doc:`/tutorials/scratch`.

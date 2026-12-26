@@ -34,6 +34,7 @@ class ScratchArenaAllocator : public ns::Allocator
 
 public:
 
+	size_t offset = 0;
 	size_t allocations = 0;
 	size_t deallocations = 0;
 
@@ -43,16 +44,77 @@ private:
 	{
 		allocations++;
 
-		return ::operator new(bytes);
+		return static_cast<ns::byte*>(::operator new(bytes + offset)) + offset;
 	}
 
 	void do_deallocate_memory(void * ptr) override
 	{
 		deallocations++;
 
-		::operator delete(ptr);
+		::operator delete(static_cast<ns::byte*>(ptr) - offset);
 	}
 };
+
+
+static void test_scratch_alignment()
+{
+	constexpr size_t flags_end = ns::aligned_end_offset<ns::byte>(0, 3);
+	constexpr size_t bytes_end = ns::aligned_end_offset<ns::byte>(flags_end, 17, 128);
+	constexpr size_t values_end = ns::aligned_end_offset<float>(bytes_end, 5, 256);
+	constexpr size_t matrix_end = ns::aligned_end_offset<int>(values_end, 6, 512);
+	constexpr size_t volume_end = ns::aligned_end_offset<float>(matrix_end, 12, 128);
+	static_assert(bytes_end == 145);
+	static_assert(values_end == 256 + 5 * sizeof(float));
+	static_assert(matrix_end == 512 + 6 * sizeof(int));
+	static_assert(ns::aligned_end_offset<double>(3, 1, 1) == ns::aligned_end_offset<double>(3, 1));
+	static_assert(ns::aligned_end_offset<float>(3, 0, 512) == 3);
+
+	auto allocator = std::make_shared<ScratchArenaAllocator>();
+	allocator->offset = 1;
+	constexpr size_t capacity = volume_end + 511;
+	ns::ScratchArena arena(allocator, capacity);
+
+	//	An unaligned base needs padding even for the first allocation.
+	auto bytes = arena.allocate_bytes(17, 128);
+	assert(reinterpret_cast<std::uintptr_t>(bytes.data()) % 128 == 0);
+	assert(arena.used() > 17 && arena.used() <= 17 + 127);
+
+	//	Align the first region and count its leading padding against the reserved bytes.
+	arena.reuse();
+	auto flags = arena.allocate_bytes(3, 512);
+	const auto padding = arena.used() - flags.size();
+	assert(padding > 0 && padding <= 511);
+	assert(arena.capacity() == capacity);
+	const auto base = reinterpret_cast<std::uintptr_t>(flags.data());
+	assert(base % 512 == 0);
+	assert(arena.allocate_bytes(0, 512).data() == nullptr);
+	assert(arena.allocate<double>(0, 512).empty());
+	assert(arena.used() == padding + flags_end);
+
+	bytes = arena.allocate_bytes(17, 128);
+	assert(bytes.data() == flags.data() + 128 && bytes.size() == 17);
+	assert(arena.used() == padding + bytes_end);
+	auto values = arena.allocate<float>(5, 256);
+	assert(reinterpret_cast<std::uintptr_t>(values.data()) == base + 256);
+	assert(arena.used() == padding + values_end);
+	auto matrix = arena.allocate2D<int>(3, 2, 512);
+	assert(reinterpret_cast<std::uintptr_t>(matrix.data()) == base + 512);
+	assert(matrix.size() == 6 && arena.used() == padding + matrix_end);
+	auto volume = arena.allocate3D<float>(3, 2, 2, 128);
+	assert(reinterpret_cast<std::uintptr_t>(volume.data()) % 128 == 0);
+	assert(volume.size() == 12 && arena.used() == padding + volume_end);
+	assert(arena.remaining() == 511 - padding);
+
+	arena.reserve(capacity);
+	assert(arena.used() == padding + volume_end && allocator->allocations == 1);
+	arena.reuse();
+	auto reused = arena.allocate_bytes(3, 512);
+	assert(reused.data() == flags.data());
+	auto natural = arena.allocate<double>(1, 1);
+	assert(reinterpret_cast<std::uintptr_t>(natural.data()) % alignof(double) == 0);
+	arena.clear();
+	assert(arena.capacity() == 0 && allocator->deallocations == 1);
+}
 
 
 void test_scratch_arena()
@@ -63,6 +125,8 @@ void test_scratch_arena()
 	static_assert(ns::ceil_div(SIZE_MAX, SIZE_MAX) == 1);
 	static_assert(ns::align_up(size_t(UINT32_MAX) + 2, 4) == size_t(UINT32_MAX) + 5);
 	static_assert(ns::aligned_end_offset<double>(3, 0) == 3);
+
+	test_scratch_alignment();
 
 	auto allocator = std::make_shared<ScratchArenaAllocator>();
 	ns::ScratchArena arena(allocator);

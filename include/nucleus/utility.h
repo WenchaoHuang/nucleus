@@ -59,15 +59,16 @@ namespace NS_NAMESPACE
 
 	/**
 	 *	@brief		Computes the end offset after appending an aligned array of elements.
-	 *	@param[in]	offset -The current buffer offset.
+	 *	@param[in]	offset - The current buffer offset.
 	 *	@param[in]	count - The number of elements to append.
+	 *	@param[in]	alignment - Requested power-of-two alignment in bytes.
 	 *	@return		The offset immediately after the appended elements.
-	 *	@note		The starting offset is first aligned to the alignment requirement of Type,
-	 *				then advanced by the size of count elements.
+	 *	@note		Plan from a base aligned for all regions. The natural alignment of Type
+	 *				is always preserved. Empty arrays consume no padding.
 	 */
-	template<typename Type> NS_CUDA_CALLABLE constexpr size_t aligned_end_offset(size_t offset, size_t count)
+	template<typename Type> NS_CUDA_CALLABLE constexpr size_t aligned_end_offset(size_t offset, size_t count, size_t alignment = alignof(Type))
 	{
-		return count ? align_up(offset, alignof(Type)) + sizeof(Type) * count : offset;
+		return count ? align_up(offset, NS_MAX(alignof(Type), alignment)) + sizeof(Type) * count : offset;
 	}
 
 

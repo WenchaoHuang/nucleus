@@ -66,6 +66,8 @@ a completion event with each slot and wait on it before the CPU writes
 that slot again. The :example:`pinned_memory` example compares pageable
 and pinned transfers over a range of sizes.
 
+.. _plan-scratch:
+
 Plan a scratch arena
 --------------------
 
@@ -88,6 +90,25 @@ is padding and eight scores occupy bytes 4–35. The required capacity is
 36 bytes. Call ``reuse()`` only once the next use of the bytes is
 ordered after the previous use. See :doc:`/tutorials/scratch` for a
 complete three-pass program.
+
+For a stricter alignment, pass the same byte alignment when planning
+and allocating each region. If the allocator does not guarantee the
+largest alignment in the layout, add up to that alignment minus one
+byte to the planned capacity to cover the initial address offset.
+
+.. code-block:: cpp
+
+	size_t bytes = ns::aligned_end_offset<ns::byte>(0, 17, 128);
+	bytes = ns::aligned_end_offset<float>(bytes, 8, 512);
+
+	ns::ScratchArena scratch(device->default_allocator());
+	scratch.reserve(bytes + 511);
+	auto temp = scratch.allocate_bytes(17, 128);
+	auto scores = scratch.allocate<float>(8, 512);
+
+With a 512-byte aligned base, the 17-byte region starts at offset 0
+and the scores occupy bytes 512–543. In that case ``scratch.reserve(bytes)``
+is sufficient. The arena aligns each allocation using its actual address.
 
 Return pooled storage on the right stream
 -----------------------------------------

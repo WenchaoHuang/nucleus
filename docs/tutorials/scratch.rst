@@ -63,7 +63,8 @@ The arena aligns the start of each region for its element type. If the
 first allocation were three bytes and the next were a four-byte float,
 one extra byte would be needed before the float on a four-byte aligned
 base. A conservative budget adds up to ``alignof(T) - 1`` padding bytes
-for each allocation.
+for each allocation. For stricter alignment, see
+:ref:`planning an aligned arena <plan-scratch>`.
 
 .. warning::
 
