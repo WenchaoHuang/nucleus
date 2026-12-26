@@ -7,7 +7,7 @@
 [![GitHub Pages](https://img.shields.io/badge/docs-GitHub%20Pages-8cff56?logo=github)](https://wenchaohuang.github.io/nucleus/)
 [![GitHub commit activity](https://img.shields.io/github/commit-activity/y/WenchaoHuang/Nucleus/main)](https://github.com/WenchaoHuang/Nucleus/commits/main)
 
-**Write CUDA in modern C++.** Nucleus is a C++20 interface to the CUDA Runtime. Manage GPU memory, sample images, and launch kernels with types the compiler can check.
+**Nucleus is a C++20 interface to the CUDA Runtime.** Your application chooses the GPU, owns the memory, and coordinates work across modules. For example, a renderer can read vertex positions directly from the buffer a physics solver updates on the same GPU.
 
 *Nucleus is under active development. The API is unstable, and production use is not yet recommended.*
 [Quick start](#quick-start) · [Why Nucleus?](#why-nucleus) · [Nucleus and CCCL](#how-does-nucleus-relate-to-cccl) · [Installation](https://wenchaohuang.github.io/nucleus/guide/installation.html) · [Tutorials](https://wenchaohuang.github.io/nucleus/tutorials/index.html) · [Examples](https://wenchaohuang.github.io/nucleus/guide/examples.html) · [API reference](https://wenchaohuang.github.io/nucleus/api/index.html)
@@ -24,7 +24,7 @@ ns::Surface2D<unsigned char> surface(image);
 ns::Texture2D<float> texture(image);
 ```
 
-Host-only `.cpp` files need **no CUDA headers**. Compile your `.cu` files with **CUDA Toolkit 12.0+**.
+Device selection, allocation, and stream coordination can stay in ordinary `.cpp` files with **no CUDA headers**. Compile kernels in `.cu` files with **CUDA Toolkit 12.0+**.
 
 ## Quick start
 
@@ -33,19 +33,20 @@ Host-only `.cpp` files need **no CUDA headers**. Compile your `.cu` files with *
 ```cpp
 #include <nucleus/array.h>
 #include <nucleus/device.h>
-#include <nucleus/image_2d.h>
-#include <nucleus/launch_utils.cuh>
-#include <nucleus/runtime.h>
 #include <nucleus/stream.h>
+#include <nucleus/runtime.h>
 #include <nucleus/surface.h>
 #include <nucleus/texture.h>
+#include <nucleus/image_2d.h>
+#include <nucleus/launch_utils.cuh>
 #include <iostream>
 
-__global__ void remap(dev::Tex2D<float> src,
-	dev::Span<const float2> uv, dev::Surf2D<float> dst)
+__global__ void remap(dev::Tex2D<float> src, dev::Span<const float2> uv, dev::Surf2D<float> dst)
 {
 	CUDA_for(i, uv.size());
+
 	const auto [u, v] = uv[i];
+
 	dst.write(src.fetch(u, v), i % dst.width(), i / dst.width());
 }
 
@@ -60,13 +61,15 @@ int main()
 	ns::Surface2D<float> surface(dst);
 	ns::Array<float2> uv(allocator, 4);
 
-	const float input[]{
+	const float input[]
+	{
 		 0,  1,  2,  3,
 		 4,  5,  6,  7,
 		 8,  9, 10, 11,
 		12, 13, 14, 15
 	};
-	const float2 clockwise[]{
+	const float2 clockwise[]
+	{
 		{ 0.25f, 0.75f }, { 0.25f, 0.25f },
 		{ 0.75f, 0.75f }, { 0.75f, 0.25f }
 	};
@@ -80,6 +83,7 @@ int main()
 
 	for (float pixel : output)
 		std::cout << pixel << ' ';
+
 	std::cout << std::endl;  // 10.5 2.5 12.5 4.5
 }
 ```
@@ -88,7 +92,27 @@ The first coordinate, `(0.25, 0.75)`, samples the lower-left quadrant. Hardware 
 
 ## Why Nucleus?
 
-**The kernel signature describes the data.** Pass host objects directly to `stream.launch`. The compiler checks each conversion, so swapping `texture` and `surface` is a compile-time error.
+**Choose the GPU explicitly.** Inspired by Vulkan's device model, Nucleus gives each [`ns::Device`](include/nucleus/device.h) its own default allocator and stream. When you use them, Nucleus makes the device current on the calling thread as needed and lets the CUDA Runtime initialize its context. In a [multi-GPU application](examples/multi_gpu/main.cu), you assign work to each GPU and arrange any transfers between devices.
+
+**Share one buffer across modules.** In this host-side example, `physics.write_positions` and `renderer.draw` are application methods that enqueue work on the supplied streams. Their CUDA kernels and launch code stay in the modules' `.cu` files.
+
+```cpp
+auto device = ns::Runtime::device(0);
+ns::Array<ns::float3> positions(device->default_allocator(), vertex_count);
+ns::Stream simulation(device), rendering(device);
+ns::Event positions_ready(device);
+
+physics.write_positions(simulation, positions.span());
+simulation.record(positions_ready);
+
+rendering.wait_for(positions_ready);
+renderer.draw(rendering, positions.cspan());
+rendering.sync();
+```
+
+The [event](https://wenchaohuang.github.io/nucleus/tutorials/events.html) makes rendering wait for the simulation to finish writing. The renderer gets a read-only view of the same allocation. After `rendering.sync()` returns, the application can reuse or release the buffer.
+
+**The kernel signature describes the data.** In the [quick start](#quick-start), you pass host objects directly to `stream.launch`. The compiler checks each conversion, so swapping `texture` and `surface` is a compile-time error.
 
 | Host object | Kernel parameter | Access |
 | --- | --- | --- |
@@ -103,11 +127,9 @@ surf2Dwrite(value, handle, x * sizeof(float4), y);  // CUDA
 surface.write(value, x, y);                         // Nucleus
 ```
 
-**Ownership stays on the host.** `Array` and `Image2D` manage allocations with RAII. Kernels receive lightweight views. Keep the owners and bindings alive until `sync()` returns. Use [subspans](https://wenchaohuang.github.io/nucleus/tutorials/copies.html) for slices, [`MDSpan`](https://wenchaohuang.github.io/nucleus/tutorials/strides.html) for strided data, or [`ImagePtr`](https://wenchaohuang.github.io/nucleus/tutorials/images.html) for a rectangular transfer.
+**Ownership stays on the host.** `Array` and `Image2D` manage allocations with RAII. Kernels receive lightweight views. Keep owners and bindings alive until all work using them completes. Use [subspans](https://wenchaohuang.github.io/nucleus/tutorials/copies.html) for slices, [`MDSpan`](https://wenchaohuang.github.io/nucleus/tutorials/strides.html) for strided data, or [`ImagePtr`](https://wenchaohuang.github.io/nucleus/tutorials/images.html) for a rectangular transfer.
 
-**Execution order is explicit.** A stream runs copies and kernels in order. Use an [event](https://wenchaohuang.github.io/nucleus/tutorials/events.html) to make a second stream wait for a result, or record dependencies in a [CUDA graph](https://wenchaohuang.github.io/nucleus/tutorials/graph.html) for repeated work.
-
-You can record the last two [Silicon-28 kernels](examples/silicon/scene.cuh) once and replay them for each frame. The dependency `{ ready }` makes `develop` wait for `downsample` to finish writing the glow.
+**Record repeated work.** `Stream` and [`Graph`](https://wenchaohuang.github.io/nucleus/tutorials/graph.html) share the same typed `copy`, `fill`, and `launch` operations. A stream executes them in order. A graph records explicit dependencies for replay. In the last two [Silicon-28 passes](examples/silicon/scene.cuh), `{ ready }` makes `develop` wait for `downsample` to finish writing the glow.
 
 ```cpp
 ns::Graph graph;
@@ -121,17 +143,13 @@ graph.execute(stream);
 
 ### How does Nucleus relate to CCCL?
 
-> Nucleus complements NVIDIA's CUDA Core Compute Libraries (CCCL).
->
-> While CCCL provides general-purpose CUDA C++ facilities, parallel algorithms, and computational primitives, Nucleus focuses on a cohesive interface for GPU resources, typed images, memory management, and kernel execution.
->
-> Nucleus exposes native CUDA handles and device pointers, allowing integration with existing CUDA libraries such as CUB and Thrust.
+NVIDIA's [CUDA Core Compute Libraries (CCCL)](https://github.com/NVIDIA/cccl) provide C++ facilities through libcu++, parallel algorithms through Thrust, and GPU primitives through CUB. Nucleus introduced its device, stream, and event interfaces before [similar libcu++ APIs](https://nvidia.github.io/cccl/unstable/libcudacxx/runtime.html) shipped with CUDA Toolkit 13.1. Nucleus also provides these abstractions on CUDA Toolkit 12.x, a distinction that matters less as projects upgrade.
 
-This [CUB](https://github.com/NVIDIA/cccl) reduction uses device pointers from Nucleus arrays and runs on the same CUDA stream.
+Nucleus focuses on how an application coordinates GPU resources across modules. The engine can choose the device, own the buffers, and order work in ordinary C++. Inside a CUDA module, a CUB reduction can use those same buffers and the stream's native handle.
 
 ```cpp
-auto status = cub::DeviceReduce::Sum(scratch.data(), bytes,
-	values.data(), total.data(), count, stream.handle());
+stream.device()->set_current();
+auto status = cub::DeviceReduce::Sum(scratch.data(), bytes, values.data(), total.data(), count, stream.handle());
 ```
 
 ## Build and explore
