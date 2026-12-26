@@ -158,6 +158,12 @@ directly to the directory containing ``NucleusConfig.cmake``. The exported
 target supplies the public include directories and host C++20 requirement.
 The CUDA standard and runtime settings above apply to your executable.
 
+During the 0.x series, specify a minor version to stay on a compatible
+release line. For example, ``find_package(Nucleus 0.1.0 CONFIG REQUIRED)``
+accepts 0.1.0 and later 0.1.x patches, but rejects 0.2.0. Add ``EXACT``
+after the version to require that specific release. Omitting the version
+leaves package selection unrestricted by version.
+
 .. code-block:: text
 
 	cmake -S . -B build -DCMAKE_PREFIX_PATH=/absolute/path/to/install -DCMAKE_CUDA_ARCHITECTURES=89 -DCMAKE_BUILD_TYPE=Release

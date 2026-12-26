@@ -99,11 +99,18 @@ function(install_target target_name)
 		INSTALL_DESTINATION ${install_cmake_dir}
 	)
 	
+	# Minor releases may break compatibility before 1.0.
+	if(PROJECT_VERSION_MAJOR EQUAL 0)
+		set(version_compatibility SameMinorVersion)
+	else()
+		set(version_compatibility SameMajorVersion)
+	endif()
+
 	# Create and install CMake package version file.
 	write_basic_package_version_file(
 		${version_file}
 		VERSION ${PROJECT_VERSION}
-		COMPATIBILITY SameMajorVersion
+		COMPATIBILITY ${version_compatibility}
 	)
 	
 	# Install the export targets and configuration files.
