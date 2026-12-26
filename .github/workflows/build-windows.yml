@@ -35,6 +35,10 @@ jobs:
       matrix:
         cuda: ["12.8", "13.2"]
 
+    env:
+      CMAKE_GENERATOR: Visual Studio 17 2022
+      CMAKE_GENERATOR_TOOLSET: cuda=${{ matrix.cuda }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,25 +49,10 @@ jobs:
           cuda: "${{ matrix.cuda }}.0"
           method: network
 
-      - name: Configure CMake
-        run: >
-          cmake -B build
-          -T "cuda=${{ matrix.cuda }}"
-          -DCMAKE_BUILD_TYPE=Release
-          -DNUCLEUS_BUILD_EXAMPLES=ON
-          -DNUCLEUS_BUILD_TESTS=ON
+      - name: Build and verify Shared
+        id: shared
+        run: cmake -DNUCLEUS_BUILD_SHARED_LIB=ON -P .github/build.cmake
 
-      - name: Build
-        run: cmake --build build --config Release --parallel
-
-      - name: Install Nucleus
-        run: cmake --install build --config Release --prefix "$PWD/build/install"
-
-      - name: Configure standalone tutorials
-        run: >
-          cmake -S docs/tutorials/code -B build/tutorials
-          -T "cuda=${{ matrix.cuda }}"
-          "-DCMAKE_PREFIX_PATH=$PWD/build/install"
-
-      - name: Build tutorials against installed Nucleus
-        run: cmake --build build/tutorials --config Release --parallel
+      - name: Build and verify Static
+        if: ${{ !cancelled() && steps.shared.outcome != 'skipped' }}
+        run: cmake -DNUCLEUS_BUILD_SHARED_LIB=OFF -P .github/build.cmake

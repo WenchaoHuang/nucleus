@@ -43,6 +43,10 @@ jobs:
     container:
       image: nvidia/cuda:${{ matrix.cuda }}-devel-ubuntu${{ matrix.ubuntu }}
 
+    env:
+      CXX: /usr/bin/g++-${{ matrix.gcc }}
+      CUDAHOSTCXX: /usr/bin/g++-${{ matrix.gcc }}
+
     steps:
       - name: Install build tools
         run: |
@@ -59,28 +63,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure CMake
-        run: >
-          cmake -B build
-          -DCMAKE_CXX_COMPILER=/usr/bin/g++-${{ matrix.gcc }}
-          -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-${{ matrix.gcc }}
-          -DCMAKE_BUILD_TYPE=Release
-          -DNUCLEUS_BUILD_EXAMPLES=ON
-          -DNUCLEUS_BUILD_TESTS=ON
+      - name: Build and verify Shared
+        id: shared
+        run: cmake -DNUCLEUS_BUILD_SHARED_LIB=ON -P .github/build.cmake
 
-      - name: Build
-        run: cmake --build build --config Release --parallel
-
-      - name: Install Nucleus
-        run: cmake --install build --config Release --prefix "$PWD/build/install"
-
-      - name: Configure standalone tutorials
-        run: >
-          cmake -S docs/tutorials/code -B build/tutorials
-          -DCMAKE_CXX_COMPILER=/usr/bin/g++-${{ matrix.gcc }}
-          -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++-${{ matrix.gcc }}
-          -DCMAKE_BUILD_TYPE=Release
-          "-DCMAKE_PREFIX_PATH=$PWD/build/install"
-
-      - name: Build tutorials against installed Nucleus
-        run: cmake --build build/tutorials --config Release --parallel
+      - name: Build and verify Static
+        if: ${{ !cancelled() && steps.shared.outcome != 'skipped' }}
+        run: cmake -DNUCLEUS_BUILD_SHARED_LIB=OFF -P .github/build.cmake
