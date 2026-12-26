@@ -50,3 +50,14 @@ jobs:
 
       - name: Build
         run: cmake --build build --config Release --parallel
+
+      - name: Install Nucleus
+        run: cmake --install build --config Release --prefix "$PWD/build/install"
+
+      - name: Configure standalone tutorials
+        run: >
+          cmake -S docs/tutorials/code -B build/tutorials
+          "-DCMAKE_PREFIX_PATH=$PWD/build/install"
+
+      - name: Build tutorials against installed Nucleus
+        run: cmake --build build/tutorials --config Release --parallel
