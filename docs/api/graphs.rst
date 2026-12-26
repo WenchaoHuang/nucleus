@@ -44,6 +44,43 @@ Recording and submission
 		application data. A barrier with no predecessors is independent.
 		It does not implicitly gather all earlier nodes.
 
+	.. cpp:function:: Stats stats() const noexcept
+
+		Return a snapshot without synchronizing the device. ``node_count``
+		and ``edge_count`` describe the current recording, including barriers
+		and counting repeated dependencies once. Both are zero in immediate
+		mode. Reading the snapshot takes time proportional to the node count.
+
+		Each successful graph submission increments one lifetime counter.
+		``instantiate_count`` includes the first launch, topology changes
+		and updates that fall back to instantiation. ``update_count`` counts
+		successful executable updates. ``replay_count`` counts launches
+		that reuse the executable unchanged. These counters survive
+		``restart()`` and exclude empty recordings and immediate mode.
+
+	.. cpp:function:: void set_name(Dep dep, const char *name)
+
+		Copy a label for DOT output. Only handles from this recording
+		accept labels. Restarting clears labels. Renaming a node does
+		not affect executable reuse.
+
+	.. cpp:function:: bool dump_dot(const char *path) const
+
+		Write the current recording to a Graphviz DOT file, replacing its
+		contents. Return false on file errors. This works before execution.
+		Node numbers follow recording order and edges point from dependencies
+		to their consumers.
+
+		.. code-block:: cpp
+
+			graph.restart();
+			auto clear = graph.memset(data.span(), 0);
+			graph.set_name(clear, "Clear residuals");
+			graph.barrier({ clear });
+			graph.dump_dot("solver.dot");
+			graph.execute(stream);
+			auto stats = graph.stats();  // Two nodes, one edge.
+
 .. cpp:class:: ns::Graph::Dep
 
 	A copyable handle to one recorded node. Use ``ns::Graph::Dep{}`` for an

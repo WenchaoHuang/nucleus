@@ -24,9 +24,11 @@
 #include "fwd.h"
 #include "span.h"
 #include "copy.h"
+
+#include <string>
+#include <vector>
 #include <cstring>
 #include <functional>
-#include <vector>
 #include <unordered_set>
 
 namespace NS_NAMESPACE
@@ -47,6 +49,16 @@ namespace NS_NAMESPACE
 		NS_NONCOPYABLE(Graph)
 
 	public:
+
+		//!	@brief		Current recording size and cumulative submission counts since construction.
+		struct Stats
+		{
+			size_t		node_count = 0;
+			size_t		edge_count = 0;
+			uint64_t	update_count = 0;
+			uint64_t	replay_count = 0;
+			uint64_t	instantiate_count = 0;
+		};
 
 		//!	@brief		A node in one Graph recording. A default-constructed handle contributes no dependency.
 		class Dep
@@ -91,7 +103,9 @@ namespace NS_NAMESPACE
 		NS_API void restart(Stream & stream);
 
 
-		//!	@brief		Whether the handle identifies a node in this graph's current recording.
+		/**
+		 *	@brief		Whether the handle identifies a node in this graph's current recording.
+		 */
 		bool contains(Dep dep) const noexcept { return dep.recording_id_ == recording_->id; }
 
 
@@ -100,6 +114,24 @@ namespace NS_NAMESPACE
 		 *	@note		An empty recording or immediate mode submits no additional work.
 		 */
 		NS_API void execute(Stream & stream);
+
+
+		/**
+		 *	@brief		Returns a snapshot without submitting work or synchronizing the device.
+		 */
+		NS_API Stats stats() const noexcept;
+
+
+		/**
+		 *	@brief		Copies a label for a node in the current recording. Labels expire on restart().
+		 */
+		NS_API void set_name(Dep dep, const char * name);
+
+
+		/**
+		 *	@brief		Writes the current recording in Graphviz DOT format. Returns false on file errors.
+		 */
+		NS_API bool dump_dot(const char * path) const;
 
 
 		/**
@@ -309,5 +341,7 @@ namespace NS_NAMESPACE
 		bool								is_topo_chg_ = false;
 		bool								is_param_chg_ = false;
 		size_t								indicator_ = 0;
+		Stats								stats_;
+		std::vector<std::string>			names_;
 	};
 }

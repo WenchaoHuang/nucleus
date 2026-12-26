@@ -25,12 +25,18 @@
 #include "stream.h"
 #include "device.h"
 
-#include <cuda_runtime_api.h>
 #include <atomic>
+#include <fstream>
+#include <algorithm>
+#include <cuda_runtime_api.h>
 
 NS_USING_NAMESPACE
 
-static const char pitched_copy_node = 2;
+static const char empty_node = 0;
+static const char memcpy_node = 1;
+static const char memset_node = 2;
+static const char pitched_copy_node = 3;
+
 
 static void check_graph_error(cudaError_t err)
 {
@@ -60,8 +66,6 @@ Graph::Dep Graph::barrier(Span<const Dep> dependencies)
 	if (immediate_launch_stream_ != nullptr)
 		return {};
 
-	static const char empty_node = 0;
-
 	return this->record_node(&empty_node, dependencies, nullptr, 0,
 		[](cudaGraph_t graph, cudaGraphNode_t & node, const cudaGraphNode_t * deps, size_t count)
 		{
@@ -82,7 +86,6 @@ Graph::Dep Graph::memcpy(void * dst, const void * src, size_t bytes, Span<const 
 		return {};
 	}
 
-	static const char memcpy_node = 1;
 	const size_t params[] = { reinterpret_cast<size_t>(dst), reinterpret_cast<size_t>(src), bytes };
 
 	return this->record_node(&memcpy_node, dependencies, params, sizeof(params),
@@ -139,7 +142,6 @@ Graph::Dep Graph::memset(void * address, int value, size_t bytes, Span<const Dep
 		return {};
 	}
 
-	static const char memset_node = 3;
 	const byte pattern = static_cast<byte>(value);
 	const size_t params[] = { reinterpret_cast<size_t>(address), pattern, bytes };
 
@@ -184,6 +186,8 @@ void Graph::execute(Stream & stream)
 	if (!is_topo_chg_ && !is_param_chg_ && graph_exec_ != nullptr)
 	{
 		stream.launch_graph(graph_exec_);
+
+		++stats_.replay_count;
 
 		return;
 	}
@@ -269,7 +273,90 @@ void Graph::execute(Stream & stream)
 			node.modified = false;
 
 		stream.launch_graph(graph_exec_);
+
+		if (instantiate)
+			++stats_.instantiate_count;
+		else
+			++stats_.update_count;
 	}
+}
+
+
+Graph::Stats Graph::stats() const noexcept
+{
+	Stats result = stats_;
+	result.node_count = indicator_;
+
+	for (size_t i = 0; i < indicator_; ++i)
+		result.edge_count += nodes_[i].dep_indices.size();
+
+	return result;
+}
+
+
+void Graph::set_name(Dep dep, const char * name)
+{
+	if (!this->contains(dep))
+		return;
+
+	if (names_.size() <= dep.index_)
+		names_.resize(dep.index_ + 1);
+
+	names_[dep.index_] = name;
+}
+
+
+bool Graph::dump_dot(const char * path) const
+{
+	std::ofstream out(path);
+
+	if (!out)
+		return false;
+
+	out << "digraph Nucleus {\n";
+	std::vector<size_t> deps;
+
+	for (size_t i = 0; i < indicator_; ++i)
+	{
+		const auto & node = nodes_[i];
+		const char * type = "kernel";
+		if (node.func == &empty_node)				type = "barrier";
+		else if (node.func == &memset_node)			type = "memset";
+		else if (node.func == &memcpy_node)			type = "memcpy";
+		else if (node.func == &pitched_copy_node)	type = "memcpy_3d";
+
+		out << "\tn" << i << " [label=\"" << i << ": " << type;
+
+		if (i < names_.size() && !names_[i].empty())
+		{
+			out << "\\n";
+
+			for (char c : names_[i])
+			{
+				switch (c)
+				{
+				case '"':	out << "\\\"";	break;
+				case '\\':	out << "\\\\";	break;
+				case '\n':	out << "\\n";	break;
+				case '\r':	break;
+				default:	out << c;		break;
+				}
+			}
+		}
+		out << "\"];\n";
+
+		deps.assign(node.dep_indices.begin(), node.dep_indices.end());
+
+		std::sort(deps.begin(), deps.end());
+
+		for (auto dep : deps)
+			out << "\tn" << dep << " -> n" << i << ";\n";
+	}
+
+	out << "}\n";
+	out.close();
+
+	return !out.fail();
 }
 
 
@@ -280,6 +367,8 @@ void Graph::restart()
 	immediate_launch_stream_ = nullptr;
 
 	indicator_ = 0;
+
+	names_.clear();
 }
 
 

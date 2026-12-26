@@ -28,6 +28,10 @@
 #include <nucleus/array_3d.h>
 #include <nucleus/launch_utils.cuh>
 
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <stdexcept>
 
 /*********************************************************************************
@@ -292,15 +296,90 @@ static void test_graph_subspan(ns::Stream & stream)
 }
 
 
+static void test_graph_observability(ns::Stream & stream)
+{
+	ns::Graph graph;
+	ns::Array<int> data(stream.device()->default_allocator(), 1);
+
+	auto check = [&](size_t nodes, size_t edges, uint64_t instances, uint64_t updates, uint64_t replays)
+	{
+		const auto stats = graph.stats();
+		if (stats.node_count != nodes || stats.edge_count != edges || stats.instantiate_count != instances ||
+			stats.update_count != updates || stats.replay_count != replays)
+			throw std::runtime_error("Incorrect graph statistics");
+	};
+
+	auto dump = [&]()
+	{
+		const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+		const auto path = "nucleus-test-graph-" + std::to_string(stamp) + ".dot";
+		if (!graph.dump_dot(path.c_str()))
+			throw std::runtime_error("Could not write graph");
+
+		std::ifstream file(path);
+		std::string dot(std::istreambuf_iterator<char>{ file }, {});
+		file.close();
+		std::remove(path.c_str());
+		return dot;
+	};
+
+	graph.execute(stream);
+	check(0, 0, 0, 0, 0);
+	auto clear = graph.memset(data.span(), 0);
+	auto add = graph.launch(add_value, { clear, clear, {} }, 1, 1)(data.data(), 1);
+	graph.set_name(add, "add \"x\"\n\\y");
+	check(2, 1, 0, 0, 0);
+	if (dump() != "digraph Nucleus {\n"
+				  "\tn0 [label=\"0: memset\"];\n"
+				  "\tn1 [label=\"1: kernel\\nadd \\\"x\\\"\\n\\\\y\"];\n"
+				  "\tn0 -> n1;\n}\n")
+		throw std::runtime_error("Incorrect graph DOT output");
+
+	graph.execute(stream);
+	graph.restart();
+	clear = graph.memset(data.span(), 0);
+	add = graph.launch(add_value, { clear }, 1, 1)(data.data(), 1);
+	graph.set_name(add, "add again");
+	graph.execute(stream);
+	check(2, 1, 1, 0, 1);
+
+	graph.restart();
+	auto reset = graph.memset(data.span(), 0);
+	graph.set_name(clear, "stale");
+	if (dump() != "digraph Nucleus {\n\tn0 [label=\"0: memset\"];\n}\n")
+		throw std::runtime_error("Stale graph nodes");
+	graph.launch(add_value, { reset }, 1, 1)(data.data(), 2);
+	if (dump().find("add") != std::string::npos)
+		throw std::runtime_error("Stale graph label");
+	graph.execute(stream);
+	check(2, 1, 1, 1, 1);
+
+	graph.restart();
+	graph.barrier();
+	graph.execute(stream);
+	check(1, 0, 2, 1, 1);
+	graph.restart(stream);
+	graph.barrier();
+	graph.execute(stream);
+	check(0, 0, 2, 1, 1);
+	if (graph.dump_dot("."))
+		throw std::runtime_error("Expected graph file error");
+	if (dump() != "digraph Nucleus {\n}\n")
+		throw std::runtime_error("Unexpected nodes in immediate mode");
+	stream.sync();
+}
+
+
 void test_graph()
 {
 	auto device = ns::Runtime::device(0);
 	auto & stream = device->default_stream();
 
-	test_graph_lifetimes(stream);
 	test_graph_replay(stream);
-	test_graph_transfers(stream);
 	test_graph_subspan(stream);
+	test_graph_transfers(stream);
+	test_graph_lifetimes(stream);
+	test_graph_observability(stream);
 
 	std::vector<int>	input(100, 5);
 	std::vector<int>	output(100);
