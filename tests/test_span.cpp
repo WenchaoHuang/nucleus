@@ -20,7 +20,13 @@
  *	SOFTWARE.
  */
 
+#define NS_DISABLE_DEV_ALIAS
+
 #include <nucleus/span.h>
+#include <nucleus/dev_span.h>
+
+// Applications can declare their own global dev namespace.
+namespace dev {}
 
 /*********************************************************************************
 ********************************    test_span    *********************************
@@ -28,6 +34,8 @@
 
 void test_span()
 {
+	static_assert(ns::dev::Span<int, 4>::extent == 4);
+
 	//!	Test that `ns::Span` is compatible with `std::span`
 	static_assert(std::is_same_v<ns::Span<int>, std::span<int>>);
 	static_assert(std::is_base_of_v<std::span<const int>, ns::Span<const int>>);

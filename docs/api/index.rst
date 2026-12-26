@@ -3,8 +3,8 @@ API reference
 
 The public headers live under ``include/nucleus/``. The host namespace is
 ``ns``. Headers with the ``dev_`` prefix provide device views and accessors
-in ``ns::dev``, abbreviated as ``dev``. Include the headers your translation
-unit uses and link ``Nucleus::nucleus``.
+in ``ns::dev``, abbreviated as ``dev`` by default. Include the headers your
+translation unit uses and link ``Nucleus::nucleus``.
 
 Use the :ref:`symbol index <genindex>` to look up documented C++ names.
 Each section below links to the corresponding public declarations on GitHub.

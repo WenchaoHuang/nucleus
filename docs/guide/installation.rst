@@ -160,6 +160,15 @@ directly to the directory containing ``NucleusConfig.cmake``. The exported
 target supplies the public include directories and host C++20 requirement.
 The CUDA standard and runtime settings above apply to your executable.
 
+By default, ``dev`` is a global alias for ``ns::dev``. If your application
+already uses that name, define ``NS_DISABLE_DEV_ALIAS`` before including
+any Nucleus header and use qualified names such as ``ns::dev::Span<int>``.
+You can disable the alias for just your application target.
+
+.. code-block:: cmake
+
+	target_compile_definitions(my_app PRIVATE NS_DISABLE_DEV_ALIAS)
+
 During the 0.x series, specify a minor version to stay on a compatible
 release line. For example, ``find_package(Nucleus 0.1.0 CONFIG REQUIRED)``
 accepts 0.1.0 and later 0.1.x patches, but rejects 0.2.0. Add ``EXACT``
@@ -202,7 +211,7 @@ when the target is installed.
 
 	target_compile_definitions(nucleus PUBLIC NS_NAMESPACE=engine::gpu)
 
-This places ``Device`` in ``engine::gpu`` and makes ``dev`` an alias for
+This places ``Device`` in ``engine::gpu`` and device types in
 ``engine::gpu::dev``. The bundled tests, examples and tutorials use the
 default namespace ``ns``.
 
