@@ -193,6 +193,19 @@ line. The target name stays the same.
 
 	add_subdirectory(third_party/nucleus)
 
+To use a custom C++ namespace, set ``NS_NAMESPACE`` on the library after
+``add_subdirectory``. The library and its consumers must use the same namespace.
+``PUBLIC`` propagates the definition through ``Nucleus::nucleus``, including
+when the target is installed.
+
+.. code-block:: cmake
+
+	target_compile_definitions(nucleus PUBLIC NS_NAMESPACE=engine::gpu)
+
+This places ``Device`` in ``engine::gpu`` and makes ``dev`` an alias for
+``engine::gpu::dev``. The bundled tests, examples and tutorials use the
+default namespace ``ns``.
+
 On another machine, initialize the submodule before configuring. When building
 a shared library on Windows, keep the directory containing the built
 ``nucleus.dll`` on ``PATH``, or copy it beside the executable after linking.

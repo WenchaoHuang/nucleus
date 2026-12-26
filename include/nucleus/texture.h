@@ -101,7 +101,7 @@ namespace NS_NAMESPACE
 		 *	@param[in]	sampler - Sampler for texture fetched.
 		 *	@throws		ErrorCode - In case of failure.
 		 */
-		Texture(const ImageTemplate<Type> & image, Sampler sampler = Sampler()) : TextureBase(std::make_shared<ImageTemplate<Type>>(image), sampler, ns::format_of_v<Type>) {}
+		Texture(const ImageTemplate<Type> & image, Sampler sampler = Sampler()) : TextureBase(std::make_shared<ImageTemplate<Type>>(image), sampler, format_of_v<Type>) {}
 
 
 		/**
@@ -111,22 +111,22 @@ namespace NS_NAMESPACE
 		 *	@details	Force set ReadMode::eNormalizedFloat to 1.
 		 *	@throws		ErrorCode - In case of failure.
 		 */
-		template<typename StorageType> Texture(const ImageTemplate<StorageType> & image, Sampler sampler = Sampler()) : TextureBase(std::make_shared<ImageTemplate<StorageType>>(image), sampler, ns::format_of_v<Type>)
+		template<typename StorageType> Texture(const ImageTemplate<StorageType> & image, Sampler sampler = Sampler()) : TextureBase(std::make_shared<ImageTemplate<StorageType>>(image), sampler, format_of_v<Type>)
 		{
 			//!	@brief		Validate that source and destination formats have the same number of components.
-			static_assert(format_info<ns::format_of_v<StorageType>>::component_count == format_info<ns::format_of_v<Type>>::component_count,
+			static_assert(format_info<format_of_v<StorageType>>::component_count == format_info<format_of_v<Type>>::component_count,
 						  "Source and destination formats must have the same component count.");
 
 			//!	@brief		Prohibit unsigned integer source formats.
-			static_assert(!std::is_same_v<typename format_info<ns::format_of_v<StorageType>>::component_type, unsigned int>,
+			static_assert(!std::is_same_v<typename format_info<format_of_v<StorageType>>::component_type, unsigned int>,
 						  "Unsigned integer source formats are not supported.");
 
 			//!	@brief		Prohibit signed integer source formats.
-			static_assert(!std::is_same_v<typename format_info<ns::format_of_v<StorageType>>::component_type, int>,
+			static_assert(!std::is_same_v<typename format_info<format_of_v<StorageType>>::component_type, int>,
 						  "Signed integer source formats are not supported.");
 
 			//!	@brief		Enforce float destination format.
-			static_assert(std::is_same_v<typename format_info<ns::format_of_v<Type>>::component_type, float>,
+			static_assert(std::is_same_v<typename format_info<format_of_v<Type>>::component_type, float>,
 						  "Destination format must use float components.");
 		}
 

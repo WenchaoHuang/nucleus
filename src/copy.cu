@@ -112,7 +112,7 @@ static decltype(auto) copy_strided(Target & target, void * dst, const void * src
 		}
 	}
 
-	return target.launch(NS_NAMESPACE::kernel::copy_strided_bytes, dependencies..., ns::ceil_div(count, 256), 256)(
+	return target.launch(NS_NAMESPACE::kernel::copy_strided_bytes, dependencies..., NS_NAMESPACE::ceil_div(count, 256), 256)(
 		static_cast<NS_NAMESPACE::byte*>(dst), static_cast<const NS_NAMESPACE::byte*>(src), region, element_size);
 }
 

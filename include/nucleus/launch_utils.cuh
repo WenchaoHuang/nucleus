@@ -59,7 +59,7 @@ namespace NS_NAMESPACE
 	 *				- lower_case (ns_bounds_check): For ergonomic coding and rapid prototyping
 	 *				(Can you guess which one I prefer?)
 	 */
-	#define NS_BOUNDS_CHECK(i, num_threads)		const auto i = ns::tid();	if (i >= (num_threads)) return;
+	#define NS_BOUNDS_CHECK(i, num_threads)		const auto i = ::NS_NAMESPACE::tid();	if (i >= (num_threads)) return;
 	#define ns_bounds_check(i, num_threads)		NS_BOUNDS_CHECK(i, num_threads)
 	#define CUDA_for(i, num_threads)			NS_BOUNDS_CHECK(i, num_threads)
 
@@ -346,7 +346,7 @@ namespace NS_NAMESPACE
 		template<typename Target, typename Dst, typename Src, typename... Dependencies>
 		decltype(auto) copy_kernel(Target & target, Dst dst, Src src, Dependencies... dependencies)
 		{
-			return target.launch(kernel::copy<Dst, Src>, dependencies..., ns::ceil_div(src.size(), 256), 256)(dst, src);
+			return target.launch(kernel::copy<Dst, Src>, dependencies..., ceil_div(src.size(), 256), 256)(dst, src);
 		}
 
 
@@ -360,7 +360,7 @@ namespace NS_NAMESPACE
 					return target.template fill<typename View::element_type>(values.data_handle(), value, values.size(), dependencies..., block_size);
 			}
 
-			return target.launch(kernel::fill<View>, dependencies..., ns::ceil_div(values.size(), block_size), block_size)(values, value);
+			return target.launch(kernel::fill<View>, dependencies..., ceil_div(values.size(), block_size), block_size)(values, value);
 		}
 	}
 
@@ -383,7 +383,7 @@ namespace NS_NAMESPACE
 	 */
 	template<typename Type> Stream & Stream::fill(Type * values, Type value, size_t count, int block_size)
 	{
-		return this->launch(kernel::memset<Type>, ns::ceil_div(count, block_size), block_size)(values, value, count);
+		return this->launch(kernel::memset<Type>, ceil_div(count, block_size), block_size)(values, value, count);
 	}
 
 	/*****************************************************************************
@@ -392,7 +392,7 @@ namespace NS_NAMESPACE
 
 	template<typename Type> Graph::Dep Graph::fill(Type * values, Type value, size_t count, Span<const Dep> dependencies, int block_size)
 	{
-		return this->launch(kernel::memset<Type>, dependencies, ns::ceil_div(count, block_size), block_size)(values, value, count);
+		return this->launch(kernel::memset<Type>, dependencies, ceil_div(count, block_size), block_size)(values, value, count);
 	}
 
 
