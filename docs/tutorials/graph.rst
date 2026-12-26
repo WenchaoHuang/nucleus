@@ -135,3 +135,7 @@ A result that works in immediate mode but fails in graph mode is a reason
 to inspect the dependency list. The stream supplies submission order that
 independent graph nodes do not have. See :doc:`/api/graphs` for barriers
 and empty operations.
+
+To inspect a larger graph, run the :ref:`graph example <inspect-graph>`.
+It labels each operation, exports the dependencies to ``graph.dot`` and
+reports how often Nucleus updated or replayed the executable.

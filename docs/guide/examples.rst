@@ -1,7 +1,7 @@
 Examples
 ========
 
-The repository ships ten example programs in addition to the eight
+The repository ships eleven example programs in addition to the eight
 :doc:`tutorials </tutorials/index>`. The examples focus on specific
 library features and benchmarks. Build them as part of Nucleus itself.
 
@@ -81,6 +81,49 @@ Allocation and data movement
 
 		cmake --build build/library --config Release --target ramdom_access
 
+.. _inspect-graph:
+
+Inspect a CUDA graph
+--------------------
+
+:example:`graph` uploads and scales two vectors independently. The add
+kernel waits for both branches. Its output feeds a vector download and
+a reduction. Only the scalar download depends on the reduction.
+
+After enabling examples, build the target in the library build directory.
+
+.. code-block:: text
+
+	cmake --build build/library --config Release --target graph
+
+.. tab-set::
+
+	.. tab-item:: Windows
+		:sync: windows
+
+		.. code-block:: powershell
+
+			.\build\library\Release\graph.exe
+
+	.. tab-item:: Linux
+		:sync: linux
+
+		.. code-block:: bash
+
+			./build/library/examples/graph/graph
+
+The program checks all 256 elements and their sum after each recording.
+It prints the path to ``graph.dot``, replacing that file in the working
+directory. Open it in a Graphviz viewer and follow the two edges leaving
+``Vector Add``. The graph has eight named nodes and seven edges.
+
+The first submission instantiates the graph. Each of ten subsequent
+recordings changes the scale of A and runs once followed by 100 replays.
+Expect 10 updates and 1,000 replays if every update succeeds. If CUDA
+requires a new executable, the :doc:`graph statistics </api/graphs>`
+show one more instantiation and one fewer update. See
+:doc:`/tutorials/graph` for a smaller example of recording and replay.
+
 Images and rendering
 --------------------
 
@@ -104,7 +147,7 @@ Images and rendering
 	two visible CUDA GPUs. Review :doc:`devices` before extending it.
 
 The windowed ``julia_set``, ``dynamic_texture`` and ``multi_gpu`` targets
-are enabled only by the MSVC build. The other seven targets are included
+are enabled only by the MSVC build. The other eight targets are included
 in both the Linux and Windows example builds.
 
 .. _silicon-28:

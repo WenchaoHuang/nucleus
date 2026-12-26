@@ -263,3 +263,6 @@ __pycache__/
 
 # Optional local export from examples/silicon
 silicon.mp4
+
+# Local export from examples/graph
+graph.dot
